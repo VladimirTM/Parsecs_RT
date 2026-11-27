@@ -1,0 +1,180 @@
+# Bench: common framework for comparing I2C stacks
+
+Phase 1 of the comparison plan (`feature/bench-common`). This branch holds only
+what is shared by every stack: firmware in `bench/common/`, host tests in
+`test/bench/`, scripts in `tools/bench/`. Nothing in `PARSECS/` changes. The
+adapters (`bench/<stack>/`) and the firmware projects come in phases 2-7.
+
+## Firmware (`bench/common/`)
+
+| File | Role |
+|---|---|
+| `bench_probe.h/.c` | GPIO probes through `BSRR`; empty macros without `-DBENCH` |
+| `bench_time.h/.c` | DWT `CYCCNT` (168 MHz, ~6 ns), 64-bit extension, sample buffer |
+| `bench_app.h/.c` | W1/W2 application (master and slave), run state machine, log lines |
+| `bench_transport.h` | abstract transport each stack implements (`bench/<stack>/transport.c`) |
+| `bench_fault.h/.c` | Bernoulli / periodic byte inversion, direction, bus holds, NRST of mobility |
+| `bench_load.h/.c` | two CPU load tasks for E6 (period 5 ms, busy time from `CYCCNT`) |
+| `bench_cmd.h/.c` | USB CDC command parser (`RUN`, `STOP`, `STATUS`, `CONFIG?`, `EVREMOTE`) |
+| `bench_log.h/.c` | numbered bench log lines over `LOG_SERIAL` (`PARSECS/log.c`, unchanged) |
+| `i2c_bytepipe.h/.c` | byte channel for MIN, tinyproto and the libcsp polling mode (no HAL) |
+| `i2c_bytepipe_stm32.c` | HAL glue of the byte channel (defines the HAL I2C callbacks) |
+| `bench_config.h` | pins, sizes, timeouts, build identification |
+
+### Integration in a firmware project (phases 2-7)
+
+1. Add `bench/common/*.c` to the sources (`i2c_bytepipe*.c` only for the
+   byte-channel stacks; never together with `PARSECS_Layer1.c`, both define
+   the HAL I2C callbacks) and `bench/common` to the include path. Projects
+   without `PARSECS/` still compile `../PARSECS/log.c` for `LOG_SERIAL`.
+2. Compile with `-DBENCH -DBENCH_STACK=\"<stack>\" -DBENCH_CONFIG=\"C0\"
+   -DBENCH_GIT_HASH=\"<git rev-parse --short HEAD>\" -DBENCH_CFLAGS=\"<flags>\"`
+   (CMake: `execute_process(git rev-parse ...)`).
+3. `usbd_cdc_if.c`, in `CDC_Receive_FS` (USER CODE section): `bench_cmd_rx(Buf, *Len);`
+   before `USBD_CDC_ReceivePacket`.
+4. After the stack is initialised: `bench_app_init(BENCH_ROLE_MASTER, 0)` or
+   `bench_app_init(BENCH_ROLE_SLAVE, <0 comm | 1 mobility | 2 pm>)`, then
+   `bench_app_register_task(name, handle)` for every task whose stack is reported.
+5. `bench_app_tick()` once per loop of the application task (every 1 ms tick);
+   for PARSECS it replaces `MyDemoTask()` in `myTestTask`.
+6. `vApplicationIdleHook` (with `configUSE_IDLE_HOOK 1`): `bench_app_idle_hook();`
+7. The I2C driver of the stack calls `bench_fault_tx_byte(b)` for every
+   protocol byte right before it goes on the wire (not for fill bytes such
+   as the PARSECS dummy `0x00`), and places `BENCH_PROBE_HI/LO` for PE8-PE10.
+8. Task priorities follow plan section 3.1 (I2C task = `PARSECS_LowLevelTask`,
+   protocol task = `PARSECS_Protocol_Interface_Task`, test app = `DemoTask`).
+
+### Pins
+
+| Pin | Master | Slaves (comm, mobility) |
+|---|---|---|
+| PE7 | high from t_send to t_recv (RTT) | - |
+| PE8 | communication task (L1 / driver / router) | same role |
+| PE9 | I2C ISR / HAL callback | same role |
+| PE10 | protocol / application task | same role |
+| PE11, PE12 | load tasks 1 and 2 (E6) | - |
+| PE13 | **open drain, wired to NRST of mobility** (E5) | - |
+| PE14 | **run marker**: high from RUN_START to RUN_END | - |
+| PB6 / PB7 | SCL / SDA (I2C1, 400 kHz, external 5 V pull-ups) | same |
+
+PE8-PE14 are free in both `.ioc` files; `bench_probe_init()` configures them, so
+the `.ioc` does not need to change. PE13 is open drain and idles released:
+NRST of mobility keeps its own pull-up and the reset button keeps working.
+
+### Wiring
+
+- PE13 of the master -> NRST of the mobility board (pin header next to the
+  reset button, `NRST` on P1), plus the common GND already there.
+- Saleae Logic Pro 16 (14 inputs, plan 3.3.2; numbering in
+  `tools/bench/station.example.yaml`): SCL, SDA, master PE7, PE8, PE9, PE10,
+  PE11, PE12, PE14; comm PE8, PE9, PE10; mobility PE8, PE9, PE10. Digital
+  >= 25 MS/s, threshold 3.3 V, the same for every run.
+- **One USB cable per board for ST-LINK (CN1, mini-USB) and one for the
+  application CDC port (CN5, micro-USB)**: 6 ports for 3 boards, 8 with pm.
+  Each board is powered from its ST-LINK port. No switchable hub: between
+  sessions the runner resets the boards through ST-LINK (hardware reset, not
+  a cold start), which is recorded in `meta.json`.
+
+### Commands (USB CDC, one per line)
+
+```
+RUN <exp> <params> <target> <min_s> <max_s>
+STOP | STATUS | CONFIG? | EVREMOTE <n>
+```
+
+`params` and `target` are comma-separated `key=value` lists (`-` = empty):
+
+| Key | Meaning (default) |
+|---|---|
+| `w` | workload 1 (W1) or 2 (W2) (1) |
+| `slaves` | mask: 1 comm, 2 mobility, 4 pm (3) |
+| `pause` | cycle pause in ms (10) |
+| `fm`, `p`, `n`, `fdir`, `fseed` | fault mode `none/bern/per`, probability (e.g. `1e-3`), period (97), direction `m/s/both`, seed |
+| `hold`, `hold_every` | bus hold in ms, every N-th cycle (E4) |
+| `nrst`, `nrst_mean`, `nrst_seed` | mobility reset duration, mean interval (uniform in [mean/2, 3 mean/2]), seed (E5) |
+| `load`, `lprio` | CPU load % and FreeRTOS priority of the load tasks (E6) |
+| `warm` | warm-up seconds excluded from the statistics and the target (30) |
+| `id` | slave only: expected identity (42/43/44), reported as `id_ok` |
+| target `n`, `ev` | requests per slave, events (injections + holds + resets) |
+
+The master stops at the first pause in which `n` and `ev` are reached and
+`min_s` has passed (`reason=target`), at `max_s` (`reason=cap`) or on `STOP`.
+Slave-side injections reach the master target through `EVREMOTE`, sent by
+`runner.py` from the slaves' `STAT` lines.
+
+### Log format
+
+Every bench line is `@<line> <TYPE> <fields>`; `<line>` counts bench lines
+from boot, so a line lost in the USB log ring is a gap. Times are CYCCNT
+cycles (64-bit, 168 MHz). Lines are written in the cycle pause (at most 8 per
+tick; the pause lasts until the buffers are empty), never during a request.
+
+| Type | Fields |
+|---|---|
+| `BOOT` | `role stack cfg git uid self cpu_hz tick_hz cc flags` |
+| `RUN_START` | `exp params target min_s max_s p_ppb fseed t` (slave: `id_ok`) |
+| `WARMUP_END` | `seq t` (first measured sequence number) |
+| `S` | `seq slave work status t_send t_recv` (status 0 PASS, 1 TIMEOUT, 2 CORRUPT, 3 SEND_ERR) |
+| `F` | `INJ/HOLD_START/HOLD_END/NRST_ASSERT/NRST_RELEASE t arg` |
+| `L` | `slave seq t`: late or duplicate response (seq = 4294967295 for W1) |
+| `C` | every 1000 cycles: stack counters + `inj bytes` |
+| `STAT` | slave, every second during a run: `inj bytes req reqbad` |
+| `RES` | `cpu_permille heap_min total_cyc`, then `task stack_free_words` per task |
+| `RUN_END` | `n ev reason=<target\|cap\|stop>` + `n0 n1 n2 pass fail corrupt late drop_s drop_e cycles t` |
+| `STATUS`, `OK`, `ERR` | answers to commands |
+
+## Host tests
+
+```
+make -C test/bench run      # 14 + 5 test groups: fault, W2, commands, time/log, app, byte pipe
+make -C test/bench syntax   # target-only code against the STM32/FreeRTOS headers (no ARM toolchain)
+make -C tools/bench test    # host tests + pytest (stats, EVT, parser, capture tools, validation, runner)
+make -C tools/bench check-date-noi-7 DATA7="<path>/Capturi Saleale/date_noi_7"
+```
+
+## Tools (`tools/bench/`)
+
+| Script | Use |
+|---|---|
+| `run_order.py` | campaign files -> run list (sessions shuffled across stacks, runs inside a session shuffled, fixed seed) |
+| `runner.py` | runs the list: flash, reset, commands, Saleae, logs, `meta.json`, validation, retries; `--dry-run` |
+| `validate_run.py` | plan 5.3 checks of one run directory -> `validation.json` |
+| `parse_log.py` | bench log parser (also the legacy `rtt=<ms>` demo logs) |
+| `dwt_stats.py` | R statistics (4.1), delivery ratio with Wilson interval, goodput |
+| `probe_stats.py` | WCET/AET/MET, period jitter, U = ET/T per probe channel |
+| `wire_stats.py` | transactions, gaps, bytes on the wire, occupancy, clock stretching |
+| `crossval.py` | DWT RTT vs PE7 pulse (< 1 us); legacy mode for `date_noi_*` |
+| `stats.py` | ECDF, block bootstrap, Brown-Forsythe, Mann-Whitney + Cliff's delta, Wilson, Holm, ACF, Welch, windows |
+| `evt.py` | block maxima, Gumbel/GEV, independence/identical-distribution tests, pWCET |
+| `figures.py` | ECDF/CCDF, R per transaction, task timing |
+
+Setup on the bench PC: `pip install -r tools/bench/requirements.txt`, Logic 2
+with *Preferences > Automation > Enable automation server*, OpenOCD in `PATH`,
+`cp tools/bench/station.example.yaml tools/bench/station.yaml` and fill in the
+ports (`ls /dev/cu.usbmodem*`), the ST-LINK serials (`st-info --probe` or
+`openocd ... -c "adapter serial"`) and the channel numbering. Then:
+
+```
+cd tools/bench
+python3 run_order.py campaign/<stack>.yaml --campaign pilot -o plan.yaml
+python3 runner.py plan.yaml --station station.yaml --dry-run
+python3 runner.py plan.yaml --station station.yaml --out "../../../Capturi Saleale/bench"
+```
+
+### Capture folders
+
+```
+Capturi Saleale/bench/<pilot|final>/<stack>/<exp>_<config>_s<session>/
+    master.log comm.log mobility.log [pm.log]   raw USB logs of the run
+    meta.json                                    request, firmware hashes, BOOT headers, reset kind
+    validation.json                              plan 5.3 checks
+    capture/digital.csv                          probe channels (SCL/SDA only in capture.sal)
+    capture/i2c.csv                              I2C analyser table
+    capture/capture.sal
+Capturi Saleale/bench/<campaign>/<stack>/session_<name>/   logs between runs
+Capturi Saleale/bench/<campaign>/failed/<stack>/<run>_a<attempt>/
+Capturi Saleale/bench/<campaign>/report_<date>.json
+```
+
+A 20-minute capture at 25 MS/s is large; `export_i2c: false` in the station
+file skips the I2C table (it can be exported later from `capture.sal`).
