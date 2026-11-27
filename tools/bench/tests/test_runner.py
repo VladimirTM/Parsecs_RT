@@ -1,16 +1,12 @@
-"""runner.py end to end with simulated boards (pseudo-terminals), a stubbed
-Logic 2 API and a fake OpenOCD."""
+"""runner.py end to end with simulated boards (in-memory serial ports), a
+stubbed Logic 2 API and a fake OpenOCD."""
 import json
-import sys
 
 import pytest
-import serial
 
 import runner
-from sim_board import SimBoard
+from sim_board import FakeSerial, SimBoard
 from synth import digital_csv
-
-pytestmark = pytest.mark.skipif(sys.platform.startswith("win"), reason="needs pseudo-terminals")
 
 
 class StubSaleae:
@@ -53,7 +49,12 @@ def bench(tmp_path):
         "timing": {"after_reset_s": 0.1, "boot_wait_s": 0.5, "end_margin_s": 5, "log_settle_s": 0.2},
     }
     calls = []
-    yield sims, fw, station, calls, tmp_path
+    by_path = {s.path: s for s in sims.values()}
+
+    def opener(port, timeout=0.2):
+        return FakeSerial(by_path[port], timeout)
+
+    yield sims, fw, station, calls, tmp_path, opener
     for s in sims.values():
         s.close()
 
@@ -64,7 +65,7 @@ def session(name, cfg, fw, runs):
 
 
 def test_campaign_with_retries(bench):
-    sims, fw, station, calls, tmp = bench
+    sims, fw, station, calls, tmp, opener = bench
     plan = {"campaign": "pilot", "seed": 1, "sessions": [
         session("E1_C0_s1", "C0", fw, [{"exp": "E1", "params": {"w": 1, "slaves": 3, "warm": 0},
                                         "target": {"n": 20}, "min_s": 0, "max_s": 60}]),
@@ -74,7 +75,7 @@ def test_campaign_with_retries(bench):
             {"exp": "BAD", "params": {"w": 1, "warm": 0}, "target": {"n": 5}, "min_s": 0, "max_s": 60}]),
     ]}
     msgs = []
-    r = runner.Runner(plan, station, tmp / "out", serial_opener=serial.serial_for_url,
+    r = runner.Runner(plan, station, tmp / "out", serial_opener=opener,
                       saleae_factory=lambda cfg: StubSaleae(cfg, sims["master"]), cmd=cmd_of(calls, sims),
                       log=msgs.append)
     rep = r.run()
@@ -109,7 +110,7 @@ def test_campaign_with_retries(bench):
     plan["sessions"] = plan["sessions"][1:]
     plan["sessions"][0]["runs"] = plan["sessions"][0]["runs"][:1]
     sims["master"].fail_exp = {}
-    rep = runner.Runner(plan, station, tmp / "out", serial_opener=serial.serial_for_url,
+    rep = runner.Runner(plan, station, tmp / "out", serial_opener=opener,
                         saleae_factory=lambda cfg: StubSaleae(cfg, sims["master"]), cmd=cmd_of(calls, sims),
                         log=msgs.append).run()
     assert rep["valid"] == 1

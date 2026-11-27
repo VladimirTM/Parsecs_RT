@@ -1,32 +1,69 @@
-"""Simulated boards on pseudo-terminals for the runner test: each one speaks
-the bench_cmd protocol and answers with the log format of bench/common."""
+"""Simulated boards for the runner test: each one speaks the bench_cmd
+protocol and answers with the log format of bench/common. The runner reaches
+them through FakeSerial (an in-memory serial port, same API subset as
+pyserial), so the test needs no pseudo-terminals and behaves the same on
+Linux and macOS."""
 from __future__ import annotations
 
-import os
 import threading
-import tty
+import time
 
 from synth import IDENT, LineWriter, boot, master_run
 
 
-class SimBoard(threading.Thread):
+class FakeSerial:
+    """read(n) / write(b) / close() of pyserial, connected to a SimBoard."""
+
+    def __init__(self, board: "SimBoard", timeout=0.2):
+        self.board, self.timeout = board, timeout
+        self.closed = False
+
+    def read(self, n=1):
+        b = self.board
+        end = time.monotonic() + (self.timeout or 0)
+        with b.cond:
+            while not b.out and not self.closed and time.monotonic() < end:
+                b.cond.wait(timeout=max(0.0, end - time.monotonic()))
+            data, b.out = bytes(b.out[:n]), b.out[n:]
+        return data
+
+    def write(self, data):
+        if self.closed:
+            raise OSError("port closed")
+        self.board.feed(data)
+        return len(data)
+
+    def close(self):
+        self.closed = True
+        with self.board.cond:
+            self.board.cond.notify_all()
+
+
+class SimBoard:
     def __init__(self, role, self_idx=0, stack="sim", cfg="C0", git="abc1234", fail_exp=None):
-        super().__init__(daemon=True)
         self.role, self.self_idx, self.stack, self.cfg, self.git = role, self_idx, stack, cfg, git
-        self.mfd, self.sfd = os.openpty()
-        tty.setraw(self.sfd)
-        self.path = os.ttyname(self.sfd)
+        self.path = f"sim://{role}{self_idx}"
+        self.cond = threading.Condition()
+        self.out = bytearray()
+        self.inbuf = b""
         self.w = LineWriter()
         self.fail_exp = dict(fail_exp or {})
         self.attempts = {}
         self.samples = []
         self.commands = []
         self.running = False
-        self.alive = True
 
     def emit(self, start):
         text = "\n".join(self.w.out[start:]) + "\n"
-        os.write(self.mfd, text.encode())
+        with self.cond:
+            self.out += text.encode()
+            self.cond.notify_all()
+
+    def feed(self, data: bytes):
+        self.inbuf += data
+        while b"\n" in self.inbuf:
+            line, self.inbuf = self.inbuf.split(b"\n", 1)
+            self.handle(line.decode().strip())
 
     def handle(self, line):
         self.commands.append(line)
@@ -65,22 +102,9 @@ class SimBoard(threading.Thread):
             self.w(f"ERR unknown command {tok[0]}")
         self.emit(start)
 
-    def run(self):
-        buf = b""
-        while self.alive:
-            try:
-                chunk = os.read(self.mfd, 1024)
-            except OSError:
-                return
-            buf += chunk
-            while b"\n" in buf:
-                line, buf = buf.split(b"\n", 1)
-                self.handle(line.decode().strip())
+    def start(self):
+        pass
 
     def close(self):
-        self.alive = False
-        for fd in (self.mfd, self.sfd):
-            try:
-                os.close(fd)
-            except OSError:
-                pass
+        with self.cond:
+            self.cond.notify_all()
