@@ -70,11 +70,12 @@ def test_wire_stats(tmp_path):
     assert out["gap_us"]["P50"] == pytest.approx(895.0, abs=0.01)
     assert out["occupancy"] == pytest.approx(105 / 1000, rel=0.02)
     assert out["efficiency"] == pytest.approx(0.125)
+    assert out["excess"]["over_1us"] == 0
 
 
-def test_stretching(tmp_path):
+def test_scl_low(tmp_path):
     p = tmp_path / "d.csv"
-    # SCL: normal 1.25 us lows, two 3 us stretches, one 500 ms hold
+    # SCL: normal 1.25 us lows, two of 3.5/4 us, one 500 ms hold
     t, rows, v = 0.0, [], 1
     rows.append((0.0, 1))
     lows = [1.25e-6] * 50 + [3.5e-6, 4e-6] + [1.25e-6] * 10 + [0.5]
@@ -84,6 +85,7 @@ def test_stretching(tmp_path):
         t += lw
         rows.append((t, 1))
     pd.DataFrame(rows, columns=["Time [s]", "SCL"]).to_csv(p, index=False)
-    out = wire_stats.stretching(Digital.load(p))
-    assert out["scl_low_events"] == 2 and out["holds"] == 1
-    assert out["stretch_max_us"] == pytest.approx(4.0, abs=1e-3)
+    out = wire_stats.scl_low(Digital.load(p), above_us=3.0)
+    assert out["above_threshold"] == 2 and out["holds"] == 1
+    assert out["low_max_us"] == pytest.approx(4.0, abs=1e-3)
+    assert out["low_P50_us"] == pytest.approx(1.25, abs=1e-3)

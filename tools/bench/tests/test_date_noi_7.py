@@ -1,6 +1,7 @@
 """The tools on the validated capture of main (date_noi_7, debug-logs @ eee961c):
 730 PE7 pulses on the master, 729 of 114.1 ms and the first one (after boot)
-of ~202 ms; master log 235 PASS / 0 FAIL, all rtt=114ms.
+of ~202 ms; master log 235 PASS / 0 FAIL, all rtt=114ms; 120 814 I2C rounds,
+0 NACK, SCL held low only by the 364 bus holds.
 
     BENCH_DATE_NOI_7=".../Capturi Saleale/date_noi_7" pytest tests/test_date_noi_7.py -s
 """
@@ -30,7 +31,14 @@ def find_digital():
 
 def find_log():
     for p in sorted(DATA.rglob("*")):
-        if p.is_file() and p.suffix.lower() in (".txt", ".log") and "rtt=" in p.read_text(errors="replace"):
+        if p.is_file() and p.suffix.lower() not in (".csv", ".sal", ".zip") and "rtt=" in p.read_text(errors="replace"):
+            return p
+    return None
+
+
+def find_i2c():
+    for p in sorted(DATA.rglob("*.csv")):
+        if "start_time" in p.open(errors="replace").readline():
             return p
     return None
 
@@ -62,8 +70,9 @@ def test_cycle_period(dig):
     starts = s[::2]          # comm then mobility in every cycle
     j = stats.activation_jitter(starts[1:])
     print(f"\ncycle: {j}")
+    # the cycle starts at a 1 ms task tick, so the PE7-to-PE7 period moves by tens of us
     assert j["nominal"] == pytest.approx(0.83195, abs=1e-4)
-    assert 0.83194 - 1e-5 <= j["min_period"] and j["max_period"] <= 0.83196 + 1e-5
+    assert j["max_abs_dev"] < 50e-6
 
 
 def test_probe_stats(dig):
@@ -71,6 +80,28 @@ def test_probe_stats(dig):
     st = probe_stats.channel_stats(dig, ch)
     print(f"\n{st}")
     assert st["N"] == 730 and st["WCET_us"] == pytest.approx(202000, rel=0.02)
+
+
+def test_wire_stats():
+    import wire_stats
+    from saleae_csv import load_i2c_table
+    p = find_i2c()
+    if p is None:
+        pytest.skip("no I2C analyser export in date_noi_7")
+    out = wire_stats.bus_stats(load_i2c_table(p))
+    d = out["duration_us"]
+    print(f"\n{out['transactions']} rounds, NACK {out['nack_addr']}, duration {d['min']:.1f}-{d['max']:.1f} us, "
+          f"excess {out['excess']}, occupancy {out['occupancy']:.4f}")
+    assert out["transactions"] == 120814 and out["nack_addr"] == 0
+    assert 104 <= d["min"] and d["max"] <= 111
+    assert out["excess"]["max_us"] < 5
+
+
+def test_scl_low(dig):
+    import wire_stats
+    out = wire_stats.scl_low(dig)
+    print(f"\n{out}")
+    assert out["holds"] == 364 and out["above_threshold"] == 0
 
 
 def test_legacy_crossval_with_log(dig):
