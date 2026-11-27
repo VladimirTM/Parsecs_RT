@@ -48,6 +48,18 @@ static uint64_t run_t0;
 static uint32_t idle_last, idle_cyc;
 static uint64_t idle_t0;
 
+/* Late or duplicate responses are buffered and written in the pause. */
+#define LATE_BUF 16U
+static struct
+{
+	uint32_t seq;
+	uint32_t t;
+	uint8_t slave;
+} late_buf[LATE_BUF];
+static uint32_t late_head, late_tail;
+
+static uint32_t late_flush(uint32_t max_lines);
+
 static struct
 {
 	const char *name;
@@ -255,6 +267,7 @@ static void run_begin(const bench_run_params_t *p)
 	memset(n_pass, 0, sizeof n_pass);
 	memset(n_fail, 0, sizeof n_fail);
 	n_corrupt = n_late = ev_remote = 0U;
+	late_head = late_tail = 0U;
 	slave_req = slave_bad = 0U;
 	cycle = 0U;
 	stop_req = false;
@@ -321,6 +334,7 @@ static void run_finish(void)
 	char a[21];
 	uint32_t n = bench_time_flush(FLUSH_LINES_PER_TICK);
 	n += bench_fault_flush(FLUSH_LINES_PER_TICK);
+	n += late_flush(FLUSH_LINES_PER_TICK);
 	if (n != 0U)
 	{
 		return;
@@ -444,9 +458,29 @@ static void record(uint8_t status, uint32_t t_recv)
 
 static void late_response(uint32_t got)
 {
-	char a[21];
 	n_late++;
-	bench_logf("L %lu %lu %s\n", (unsigned long)cur_slave, (unsigned long)got, bench_u64(a, bench_time_now64()));
+	if (late_head - late_tail < LATE_BUF)
+	{
+		late_buf[late_head % LATE_BUF].seq = got;
+		late_buf[late_head % LATE_BUF].t = bench_cyc();
+		late_buf[late_head % LATE_BUF].slave = (uint8_t)cur_slave;
+		late_head++;
+	}
+}
+
+static uint32_t late_flush(uint32_t max_lines)
+{
+	char a[21];
+	uint32_t n = 0U;
+	while (late_tail != late_head && n < max_lines)
+	{
+		const uint32_t i = late_tail % LATE_BUF;
+		bench_logf("L %u %lu %s\n", (unsigned)late_buf[i].slave, (unsigned long)late_buf[i].seq,
+		           bench_u64(a, bench_time_extend(late_buf[i].t)));
+		late_tail++;
+		n++;
+	}
+	return n;
 }
 
 static void master_send(void)
@@ -512,14 +546,25 @@ static void master_wait(void)
 			record(ok ? BENCH_ST_PASS : BENCH_ST_CORRUPT, t_recv);
 			return;
 		}
-		uint32_t got = 0U;
-		bench_w2_result_t res = bench_w2_check(seq, resp_buf, len, &got);
-		if (res == BENCH_W2_STALE)
+		/* W2: decide "earlier sequence number" from the 4-byte header only, so
+		 * PE7 falls right after t_recv; the payload is compared afterwards. */
+		uint32_t got = (len >= 4U) ? ((uint32_t)resp_buf[0] | ((uint32_t)resp_buf[1] << 8) |
+		                              ((uint32_t)resp_buf[2] << 16) | ((uint32_t)resp_buf[3] << 24))
+		                           : seq;
+		if (len == BENCH_W2_LEN && got != seq && (int32_t)(seq - got) > 0)
 		{
-			late_response(got);   /* keep waiting for the current one */
-			continue;
+			if (bench_w2_check(got, resp_buf, len, NULL) == BENCH_W2_OK)
+			{
+				late_response(got);   /* intact old response: keep waiting for the current one */
+				continue;
+			}
+			t_recv = bench_cyc();     /* corrupt: not part of the latency statistics */
+			BENCH_PROBE_LO(BENCH_PIN_RTT);
+			record(BENCH_ST_CORRUPT, t_recv);
+			return;
 		}
 		BENCH_PROBE_LO(BENCH_PIN_RTT);
+		bench_w2_result_t res = bench_w2_check(seq, resp_buf, len, NULL);
 		record(res == BENCH_W2_OK ? BENCH_ST_PASS : BENCH_ST_CORRUPT, t_recv);
 		return;
 	}
@@ -537,7 +582,14 @@ static void master_pause(void)
 	char a[21];
 	uint32_t now = now_ms();
 	uint32_t flushed = bench_time_flush(FLUSH_LINES_PER_TICK);
-	flushed += bench_fault_flush(FLUSH_LINES_PER_TICK - (flushed < FLUSH_LINES_PER_TICK ? flushed : FLUSH_LINES_PER_TICK));
+	if (flushed < FLUSH_LINES_PER_TICK)
+	{
+		flushed += bench_fault_flush(FLUSH_LINES_PER_TICK - flushed);
+	}
+	if (flushed < FLUSH_LINES_PER_TICK)
+	{
+		flushed += late_flush(FLUSH_LINES_PER_TICK - flushed);
+	}
 	if (flushed != 0U || bench_fault_hold_active() || now - pause_start_ms < run.pause_ms)
 	{
 		return;
