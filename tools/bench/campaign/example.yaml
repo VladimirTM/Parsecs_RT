@@ -1,0 +1,27 @@
+# Example campaign file (format of run_order.py). The real lists are written
+# in phase 2 (campaign/parsecs.yaml) and phases 3-7 (one file per stack).
+stack: example
+git: null
+firmware:
+  C0: {master: ../../../build/master.elf, comm: ../../../build/comm.elf, mobility: ../../../build/mobility.elf}
+est_cycle_ms: {W1: 240, W2: 9000}
+slaves: [0, 1]
+sessions:
+  - name: T0
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: T0, params: {w: 1, slaves: 3, warm: 0}, target: {n: 100}, min_s: 0, max_s: 300}
+      - {exp: T0W2, params: {w: 2, slaves: 3, warm: 0}, target: {n: 10}, min_s: 0, max_s: 600}
+  - name: E1_C0_s1
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: E1, params: {w: 1, slaves: 3}, target: {n: 5000}, min_s: 300, max_s: 1200}
+  - name: C0_rest
+    config: C0
+    runs:
+      - {exp: E3a, params: {w: 1, fm: bern, p: 1e-3, fdir: both, fseed: 11}, target: {n: 1000, ev: 300}, min_s: 120, max_s: 1200}
+      - {exp: E4a, params: {w: 1, hold: 100, hold_every: 20}, target: {ev: 100}, min_s: 120, max_s: 1200}
+      - {exp: E5, params: {w: 1, nrst: 2000, nrst_mean: 5000, nrst_seed: 5}, target: {ev: 100}, min_s: 120, max_s: 1200}
+      - {exp: E6, params: {w: 1, load: 50}, target: {n: 1000}, min_s: 120, max_s: 1200}

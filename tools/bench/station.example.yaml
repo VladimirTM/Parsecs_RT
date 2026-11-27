@@ -1,0 +1,49 @@
+# Bench PC description for runner.py. Copy to station.yaml and fill in.
+# Ports: macOS /dev/cu.usbmodem*, Linux /dev/serial/by-id/... (stable across resets).
+boards:
+  master:   {port: /dev/cu.usbmodemMASTER,   stlink: "STLINK_SN_MASTER",   serial: "board serial", uid: null}
+  comm:     {port: /dev/cu.usbmodemCOMM,     stlink: "STLINK_SN_COMM",     serial: "", uid: null}
+  mobility: {port: /dev/cu.usbmodemMOBILITY, stlink: "STLINK_SN_MOBILITY", serial: "", uid: null}
+  pm:       {port: /dev/cu.usbmodemPM,       stlink: "STLINK_SN_PM",       serial: "", uid: null}
+  # uid: the 24-hex-digit value printed in the BOOT line; when set, validate_run checks
+  # that every board is still in its role.
+
+openocd:
+  program: [openocd, -f, interface/stlink.cfg, -c, "adapter serial {serial}", -f, target/stm32f4x.cfg,
+            -c, "program {elf} verify reset exit"]
+  reset:   [openocd, -f, interface/stlink.cfg, -c, "adapter serial {serial}", -f, target/stm32f4x.cfg,
+            -c, "init; reset run; shutdown"]
+
+# Only with a hub supported by uhubctl (none at the moment): real power cycle between sessions.
+# uhubctl: {location: "1-1", ports: [1, 2, 3, 4], off_s: 3}
+
+saleae:
+  port: 10430                # Logic 2: Preferences > Automation > enable server
+  device_id: null            # null = first device
+  sample_rate: 25000000      # digital, same for every run (>= 25 MS/s)
+  threshold_v: 3.3
+  save_sal: true
+  export_i2c: true           # I2C analyser table (large for 20 min runs)
+  channels:                  # Logic Pro 16 input -> name used by the tools
+    0: SCL
+    1: SDA
+    2: PE7
+    3: PE8
+    4: PE9
+    5: PE10
+    6: PE11
+    7: PE12
+    8: PE14
+    9: COMM_PE8
+    10: COMM_PE9
+    11: COMM_PE10
+    12: MOB_PE8
+    13: MOB_PE9
+    14: MOB_PE10
+
+timing:
+  after_reset_s: 2.0
+  boot_tries: 10
+  boot_wait_s: 1.0
+  end_margin_s: 120
+  log_settle_s: 0.5
