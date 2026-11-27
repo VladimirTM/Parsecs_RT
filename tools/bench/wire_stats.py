@@ -2,8 +2,15 @@
 """Bus statistics (plan 4.1 "on the wire", 4.3 efficiency) from the Saleae
 I2C analyser table: transaction duration (START to STOP, repeated STARTs
 inside), gaps between transactions, bytes on the wire (address + data),
-NACKs, bus occupancy; clock stretching from the SCL channel of the digital
-export (SCL low longer than --stretch-us, bus holds above --hold-ms excluded).
+NACKs, bus occupancy.
+
+Clock stretching: the analyser cannot tell who holds SCL low, and the master
+itself keeps SCL low between bytes and before the repeated START (20-26 us
+per PARSECS round in date_noi_7). So stretching is estimated as the excess
+duration of a transaction over the median of transactions with the same
+shape (same byte count and restarts): "excess" in bus_stats. From the SCL
+channel, scl_low() reports the low-time distribution, the bus holds (low
+>= --hold-ms) and the low periods above --scl-low-us outside the holds.
 
     wire_stats.py capture/i2c.csv [--digital capture/digital.csv] [--useful-bytes N]
 """
@@ -52,6 +59,11 @@ def bus_stats(df, useful_bytes=None) -> dict:
         return {"transactions": 0}
     dur = np.array([t["t1"] - t["t0"] for t in tr])
     gaps = np.array([tr[i + 1]["t0"] - tr[i]["t1"] for i in range(len(tr) - 1)])
+    shape = np.array([t["bytes"] * 16 + t["restarts"] for t in tr])
+    excess = np.zeros_like(dur)
+    for sh in np.unique(shape):
+        k = shape == sh
+        excess[k] = dur[k] - np.median(dur[k])
     span = tr[-1]["t1"] - tr[0]["t0"]
     wire = int(sum(t["bytes"] for t in tr))
     out = {
@@ -59,21 +71,27 @@ def bus_stats(df, useful_bytes=None) -> dict:
         "nack_addr": int(sum(t["nack"] for t in tr)),
         "duration_us": stats.describe(dur * 1e6), "gap_us": stats.describe(gaps * 1e6) if len(gaps) else {},
         "occupancy": float(dur.sum() / span) if span > 0 else float("nan"),
+        "excess": {"over_1us": int((excess > 1e-6).sum()), "max_us": float(excess.max() * 1e6),
+                   "total_us": float(excess[excess > 1e-6].sum() * 1e6)},
     }
     if useful_bytes:
         out["efficiency"] = useful_bytes / wire
     return out
 
 
-def stretching(dig: Digital, scl="SCL", stretch_us=3.0, hold_ms=1.0) -> dict:
+def scl_low(dig: Digital, scl="SCL", above_us=30.0, hold_ms=1.0) -> dict:
     ch = dig.find(scl, "PIN_TASK_A")
     if ch is None:
         return {}
     _, w = dig.low_periods(ch)
     w = w * 1e6
-    s = w[(w > stretch_us) & (w < hold_ms * 1000)]
-    return {"scl_low_events": int(len(s)), "stretch_total_us": float(s.sum()),
-            "stretch_max_us": float(s.max()) if len(s) else 0.0, "holds": int((w >= hold_ms * 1000).sum())}
+    normal = w[w < hold_ms * 1000]
+    s = normal[normal > above_us]
+    p = np.percentile(normal, [50, 99, 99.9]) if len(normal) else [np.nan] * 3
+    return {"low_P50_us": float(p[0]), "low_P99_us": float(p[1]), "low_P99.9_us": float(p[2]),
+            "low_max_us": float(normal.max()) if len(normal) else 0.0,
+            "above_threshold": int(len(s)), "threshold_us": above_us,
+            "holds": int((w >= hold_ms * 1000).sum())}
 
 
 def main(argv=None) -> int:
@@ -81,11 +99,12 @@ def main(argv=None) -> int:
     ap.add_argument("i2c_csv")
     ap.add_argument("--digital")
     ap.add_argument("--useful-bytes", type=int)
+    ap.add_argument("--scl-low-us", type=float, default=30.0)
     ap.add_argument("--json")
     a = ap.parse_args(argv)
     out = bus_stats(load_i2c_table(a.i2c_csv), a.useful_bytes)
     if a.digital:
-        out["stretching"] = stretching(Digital.load(a.digital))
+        out["scl_low"] = scl_low(Digital.load(a.digital), above_us=a.scl_low_us)
     print(json.dumps(out, indent=2, default=float))
     if a.json:
         json.dump(out, open(a.json, "w"), indent=2, default=float)

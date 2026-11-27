@@ -142,7 +142,7 @@ make -C tools/bench check-date-noi-7 DATA7="<path>/Capturi Saleale/date_noi_7"
 | `parse_log.py` | bench log parser (also the legacy `rtt=<ms>` demo logs) |
 | `dwt_stats.py` | R statistics (4.1), delivery ratio with Wilson interval, goodput |
 | `probe_stats.py` | WCET/AET/MET, period jitter, U = ET/T per probe channel |
-| `wire_stats.py` | transactions, gaps, bytes on the wire, occupancy, clock stretching |
+| `wire_stats.py` | transactions, gaps, bytes on the wire, occupancy, excess duration (stretching), SCL low times |
 | `crossval.py` | DWT RTT vs PE7 pulse (< 1 us); legacy mode for `date_noi_*` |
 | `stats.py` | ECDF, block bootstrap, Brown-Forsythe, Mann-Whitney + Cliff's delta, Wilson, Holm, ACF, Welch, windows |
 | `evt.py` | block maxima, Gumbel/GEV, independence/identical-distribution tests, pWCET |
