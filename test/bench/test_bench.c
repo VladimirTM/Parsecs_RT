@@ -54,7 +54,11 @@ typedef struct
 	uint32_t ready_ms;
 	uint8_t buf[BENCH_RESP_MAX];
 	uint16_t len;
+	bool stale_pending;               /* deliver old[] before buf[] */
+	uint8_t old[BENCH_RESP_MAX];
+	uint16_t old_len;
 } fake_q_t;
+static uint32_t fake_stale_every;     /* every N-th response is preceded by a copy of the previous one */
 
 static fake_q_t fq[3];
 static uint32_t fake_delay_ms[3] = {57, 57, 57};
@@ -79,6 +83,12 @@ int bench_transport_send(uint8_t slave, const uint8_t *buf, uint16_t len)
 	fake_count++;
 	if (fake_drop_every != 0U && fake_count % fake_drop_every == 0U) return 0;
 	fake_q_t *q = &fq[slave];
+	if (fake_stale_every != 0U && fake_count % fake_stale_every == 0U && q->len == len)
+	{
+		memcpy(q->old, q->buf, q->len);
+		q->old_len = q->len;
+		q->stale_pending = true;
+	}
 	q->pending = true;
 	q->ready_ms = bench_host_ms + fake_delay_ms[slave];
 	if (len == 1U && buf[0] == BENCH_W1_REQUEST)
@@ -98,6 +108,14 @@ int bench_transport_send(uint8_t slave, const uint8_t *buf, uint16_t len)
 int bench_transport_poll(uint8_t slave, uint8_t *buf, uint16_t cap, uint16_t *len)
 {
 	fake_q_t *q = &fq[slave];
+	if (q->pending && q->stale_pending)
+	{
+		q->stale_pending = false;
+		memcpy(buf, q->old, q->old_len);
+		*len = q->old_len;
+		(void)cap;
+		return 1;
+	}
 	if (!q->pending || (int32_t)(bench_host_ms - q->ready_ms) < 0) return 0;
 	q->pending = false;
 	if (q->len > cap) return 0;
@@ -504,6 +522,19 @@ TEST(test_app_master_faults)
 	if (host_log_file) fclose(host_log_file);
 	host_log_file = NULL;
 	CHECK(strstr(host_log, "RUN_END n=20 ev=0 reason=target n0=20 n1=20 n2=0 pass=32 fail=8 corrupt=8") != NULL);
+
+	/* W2 with an old (duplicated) response before every 4th real one: logged as L, not a failure */
+	memset(fq, 0, sizeof fq);
+	fake_corrupt_every = 0U;
+	fake_stale_every = 4U;
+	fake_count = 0U;
+	log_clear();
+	send_cmd("RUN E2 w=2,slaves=3,warm=0 n=20 0 600\n");
+	CHECK(run_until_idle(200000U) > 0);
+	fake_stale_every = 0U;
+	CHECK(strstr(host_log, "pass=40 fail=0 corrupt=0 late=") != NULL);
+	CHECK(count_lines("L") >= 8);
+	CHECK(strstr(host_log, " late=0 ") == NULL);
 
 	/* cap and stop */
 	memset(fq, 0, sizeof fq);
