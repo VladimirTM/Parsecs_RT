@@ -7,6 +7,7 @@ uint32_t bench_host_cyc;
 uint32_t bench_host_ms;
 uint8_t bench_host_gpio[16];
 bool bench_host_nrst;
+uint32_t bench_host_resets;
 uint32_t bench_host_uid[3] = {0x00360041U, 0x3438510FU, 0x33383731U};
 
 char host_log[1 << 22];

@@ -388,6 +388,8 @@ TEST(test_cmd_parse)
 	CHECK(bench_cmd_parse("CONFIG?", &c) == BENCH_CMD_CONFIG);
 	CHECK(bench_cmd_parse("EVREMOTE 17", &c) == BENCH_CMD_EVREMOTE && c.value == 17U);
 	CHECK(bench_cmd_parse("EVREMOTE", &c) == BENCH_CMD_INVALID);
+	CHECK(bench_cmd_parse("RESET", &c) == BENCH_CMD_RESET);
+	CHECK(bench_cmd_parse("RESET now", &c) == BENCH_CMD_INVALID);
 	CHECK(bench_cmd_parse("HELLO", &c) == BENCH_CMD_INVALID);
 	CHECK(bench_cmd_parse("", &c) == BENCH_CMD_NONE);
 }
@@ -621,6 +623,29 @@ TEST(test_app_slave)
 	tick();
 }
 
+TEST(test_reset_command)
+{
+	log_clear();
+	bench_app_init(BENCH_ROLE_MASTER, 0);
+	uint32_t r0 = bench_host_resets;
+	send_cmd("RUN E1 w=1,warm=0 n=100000 0 600\nRESET\n");
+	tick();
+	CHECK(strstr(host_log, "ERR busy (STOP first)") != NULL);   /* refused during a run */
+	for (int i = 0; i < 100; i++) tick();
+	CHECK(bench_host_resets == r0);
+	send_cmd("STOP\n");
+	CHECK(run_until_idle(10000U) > 0);
+	send_cmd("RESET\n");
+	tick();
+	CHECK(strstr(host_log, "OK reset") != NULL);
+	for (int i = 0; i < 40; i++) tick();
+	CHECK(bench_host_resets == r0);                  /* not before the delay */
+	for (int i = 0; i < 20; i++) tick();
+	CHECK(bench_host_resets == r0 + 1U);
+	for (int i = 0; i < 100; i++) tick();
+	CHECK(bench_host_resets == r0 + 1U);             /* once */
+}
+
 int main(void)
 {
 	RUN(test_fault_bernoulli_rate);
@@ -637,6 +662,7 @@ int main(void)
 	RUN(test_app_master_faults);
 	RUN(test_app_master_events);
 	RUN(test_app_slave);
+	RUN(test_reset_command);
 	printf("%d checks, %d failures\n", checks, failures);
 	return failures == 0 ? 0 : 1;
 }

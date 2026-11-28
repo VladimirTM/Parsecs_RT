@@ -24,5 +24,7 @@ void bench_host_log(const char *line);
 static inline uint32_t bench_port_ms(void) { return bench_host_ms; }
 static inline uint32_t bench_irq_lock(void) { return 0U; }
 static inline void bench_irq_unlock(uint32_t k) { (void)k; }
+extern uint32_t bench_host_resets;
+static inline void bench_port_system_reset(void) { bench_host_resets++; }
 
 #endif

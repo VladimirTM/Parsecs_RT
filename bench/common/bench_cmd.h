@@ -8,6 +8,7 @@
  *   STATUS
  *   CONFIG?
  *   EVREMOTE <n>      (master only: events counted by the slaves, sent by runner.py)
+ *   RESET             (system reset, NVIC_SystemReset; refused during a run, send STOP first)
  *
  * <params> and <target> are comma-separated key=value lists ("-" = empty):
  *   params: w=1|2  slaves=<mask: 1 comm, 2 mobility, 4 pm>  pause=<ms>
@@ -30,6 +31,7 @@ typedef enum
 	BENCH_CMD_STATUS,
 	BENCH_CMD_CONFIG,
 	BENCH_CMD_EVREMOTE,
+	BENCH_CMD_RESET,
 	BENCH_CMD_INVALID,
 } bench_cmd_kind_t;
 

@@ -25,6 +25,7 @@
 static inline uint32_t bench_port_ms(void) { return (uint32_t)xTaskGetTickCount(); }
 static inline uint32_t bench_irq_lock(void) { uint32_t k = __get_PRIMASK(); __disable_irq(); return k; }
 static inline void bench_irq_unlock(uint32_t k) { __set_PRIMASK(k); }
+static inline void bench_port_system_reset(void) { NVIC_SystemReset(); }
 #endif
 
 #endif
