@@ -44,6 +44,26 @@ def test_order_is_seeded_and_complete(tmp_path):
     assert any([r["exp"] for r in s["runs"]] != [f"E{i}" for i in range(2, 9)] for s in shuffled)
 
 
+def test_grouped_by_firmware(tmp_path):
+    cs = []
+    for n in ("a", "b", "c"):            # separate firmware files per stack
+        (tmp_path / n).mkdir()
+        cs.append(run_order.load_campaign(campaign(tmp_path / n, n)))
+    for c in cs:   # two configurations per stack
+        c["firmware"]["C1"] = {k: v + ".c1" for k, v in c["firmware"]["C0"].items()}
+        c["sessions"].append({"name": "C1_rest", "config": "C1", "runs": [dict(r) for r in c["sessions"][1]["runs"]]})
+    plan = run_order.build(cs, seed=3, campaign_name="final")
+    keys = [run_order.fw_key(s) for s in plan["sessions"]]
+    changes = 1 + sum(a != b for a, b in zip(keys, keys[1:]))
+    assert plan["grouped_by_firmware"] and changes == len(set(keys)) == 6
+    free = run_order.build(cs, seed=3, campaign_name="final", group=False)
+    fk = [run_order.fw_key(s) for s in free["sessions"]]
+    assert 1 + sum(a != b for a, b in zip(fk, fk[1:])) > 6
+    assert sorted(map(str, keys)) == sorted(map(str, fk))
+    rows = runner.estimate(plan, flash_s=180)
+    assert sum(r["flash"] for r in rows) == 6
+
+
 def test_campaign_errors(tmp_path):
     p = campaign(tmp_path, "x", {"sessions": [{"name": "s", "config": "C9", "runs": [{"exp": "E1"}]}]})
     with pytest.raises(ValueError) as e:

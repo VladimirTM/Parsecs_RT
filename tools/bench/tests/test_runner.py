@@ -128,6 +128,47 @@ def cmd_of(calls, sims):
     return cmd
 
 
+def test_manual_flash_and_command_reset(bench):
+    """No hub: the runner asks for a manual flash, resets through the USB RESET
+    command and re-asks for a board that still has the wrong firmware."""
+    sims, fw, station, calls, tmp, opener = bench
+    station = dict(station, flash="manual", reset="command")
+    station.pop("openocd")
+    asked = []
+
+    def prompt(msg):
+        asked.append(msg)
+        if len(asked) == 1:
+            for b in ("master", "comm"):        # mobility forgotten the first time
+                sims[b].cfg = "C1"
+        else:
+            sims["mobility"].cfg = "C1"
+        return ""
+
+    msgs = []
+    plan = {"campaign": "pilot", "seed": 1, "sessions": [
+        session("E1_C1_s1", "C1", fw, [{"exp": "E1", "params": {"w": 1, "warm": 0}, "target": {"n": 10},
+                                        "min_s": 0, "max_s": 60}])]}
+    r = runner.Runner(plan, station, tmp / "man", serial_opener=opener,
+                      saleae_factory=lambda cfg: StubSaleae(cfg, sims["master"]), cmd=cmd_of(calls, sims),
+                      log=msgs.append, prompt=prompt)
+    rep = r.run()
+    assert rep["valid"] == 1, msgs
+    assert len(asked) == 2
+    assert any("mobility: cfg=C0" in m for m in msgs)
+    assert not calls                                  # no OpenOCD at all
+    assert all(s.resets == 2 for s in sims.values())  # one RESET per check
+    meta = json.loads((tmp / "man" / "pilot" / "sim" / "E1_C1_s1" / "meta.json").read_text())
+    assert meta["reset_between_sessions"].startswith("software reset")
+    assert meta["flashed"] == {"master": "manual", "comm": "manual", "mobility": "manual"}
+    # same firmware again: no prompt
+    asked.clear()
+    rep = runner.Runner(plan, station, tmp / "man", serial_opener=opener,
+                        saleae_factory=lambda cfg: StubSaleae(cfg, sims["master"]), cmd=cmd_of(calls, sims),
+                        log=msgs.append, prompt=prompt).run()
+    assert rep["valid"] == 1 and not asked
+
+
 def test_rename_channels(tmp_path):
     p = tmp_path / "digital.csv"
     p.write_text("Time [s],Channel 2,Channel 8\n0.0,0,0\n1.0,1,0\n")

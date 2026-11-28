@@ -18,6 +18,12 @@ Output: one YAML with the sessions in random order across stacks and the
 runs of each session in random order (unless shuffle: false), both from a
 fixed seed, which is written into the output.
 
+Flash is manual (no hub, ST-LINK only plugged in to flash), so by default the
+sessions that use the same firmware are kept together: the order of the
+firmware groups and the order inside each group are random, but every
+firmware is flashed once. --no-group gives the fully random order of plan
+section 5.2 (one re-flash at almost every session).
+
     run_order.py campaign/*.yaml --seed 1 --campaign pilot -o plan.yaml
 """
 from __future__ import annotations
@@ -59,7 +65,19 @@ def load_campaign(path: Path) -> dict:
     return c
 
 
-def build(campaigns: list[dict], seed: int, campaign_name: str) -> dict:
+def fw_key(session: dict) -> tuple:
+    return tuple(sorted(session["firmware"].items()))
+
+
+def group_by_firmware(sessions: list[dict]) -> list[dict]:
+    """Stable grouping: groups in order of first appearance, sessions keep their order."""
+    groups = {}
+    for s in sessions:
+        groups.setdefault(fw_key(s), []).append(s)
+    return [s for g in groups.values() for s in g]
+
+
+def build(campaigns: list[dict], seed: int, campaign_name: str, group: bool = True) -> dict:
     rng = random.Random(seed)
     sessions = []
     for c in campaigns:
@@ -74,7 +92,9 @@ def build(campaigns: list[dict], seed: int, campaign_name: str) -> dict:
                 "runs": runs,
             })
     rng.shuffle(sessions)
-    return {"campaign": campaign_name, "seed": seed, "sessions": sessions}
+    if group:
+        sessions = group_by_firmware(sessions)
+    return {"campaign": campaign_name, "seed": seed, "grouped_by_firmware": group, "sessions": sessions}
 
 
 def main(argv=None) -> int:
@@ -83,8 +103,9 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=20261127)
     ap.add_argument("--campaign", default="pilot", choices=["pilot", "final", "check"])
     ap.add_argument("-o", "--out", default="-")
+    ap.add_argument("--no-group", action="store_true", help="fully random session order (one re-flash per session)")
     a = ap.parse_args(argv)
-    plan = build([load_campaign(Path(p)) for p in a.campaigns], a.seed, a.campaign)
+    plan = build([load_campaign(Path(p)) for p in a.campaigns], a.seed, a.campaign, group=not a.no_group)
     text = yaml.safe_dump(plan, sort_keys=False)
     if a.out == "-":
         sys.stdout.write(text)

@@ -52,6 +52,7 @@ class SimBoard:
         self.samples = []
         self.commands = []
         self.running = False
+        self.resets = 0
 
     def emit(self, start):
         text = "\n".join(self.w.out[start:]) + "\n"
@@ -97,6 +98,14 @@ class SimBoard:
             else:
                 self.w("OK idle")
         elif tok[0] == "EVREMOTE":
+            return
+        elif tok[0] == "RESET":
+            self.w("OK reset")
+            self.emit(start)
+            self.resets += 1
+            self.running = False
+            self.w = LineWriter()          # line counter restarts; @0 BOOT is lost (port not open yet)
+            self.w.skip(1)
             return
         else:
             self.w(f"ERR unknown command {tok[0]}")
