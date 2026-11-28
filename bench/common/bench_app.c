@@ -30,6 +30,10 @@ typedef enum
 
 static const char *const state_name[] = {"idle", "send", "wait", "pause", "ending"};
 static const char *end_reason;
+/* RESET command: reset after BENCH_RESET_DELAY_MS so the OK line leaves over USB. */
+#define BENCH_RESET_DELAY_MS 50U
+static bool reset_pending;
+static uint32_t reset_at_ms;
 
 static bench_role_t role;
 static uint8_t self_idx;
@@ -401,6 +405,18 @@ void bench_app_command(const bench_cmd_t *cmd)
 	case BENCH_CMD_EVREMOTE:
 		ev_remote = cmd->value;
 		break;
+	case BENCH_CMD_RESET:
+		if (st != S_IDLE)
+		{
+			bench_logf("ERR busy (STOP first)\n");
+		}
+		else
+		{
+			bench_logf("OK reset\n");
+			reset_pending = true;
+			reset_at_ms = now_ms() + BENCH_RESET_DELAY_MS;
+		}
+		break;
 	case BENCH_CMD_INVALID:
 		bench_logf("ERR %s\n", cmd->err);
 		break;
@@ -680,6 +696,11 @@ void bench_app_tick(void)
 {
 	static char line[160];
 	(void)bench_time_now64();
+	if (reset_pending && (int32_t)(now_ms() - reset_at_ms) >= 0)
+	{
+		reset_pending = false;
+		bench_port_system_reset();
+	}
 	while (bench_cmd_get_line(line, sizeof line))
 	{
 		bench_cmd_t cmd;

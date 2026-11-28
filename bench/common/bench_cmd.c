@@ -243,6 +243,7 @@ bench_cmd_kind_t bench_cmd_parse(const char *line, bench_cmd_t *out)
 	if (eq(tok[0], tl[0], "STOP") && n == 1) out->kind = BENCH_CMD_STOP;
 	else if (eq(tok[0], tl[0], "STATUS") && n == 1) out->kind = BENCH_CMD_STATUS;
 	else if (eq(tok[0], tl[0], "CONFIG?") && n == 1) out->kind = BENCH_CMD_CONFIG;
+	else if (eq(tok[0], tl[0], "RESET") && n == 1) out->kind = BENCH_CMD_RESET;
 	else if (eq(tok[0], tl[0], "EVREMOTE"))
 	{
 		if (n == 2 && parse_u32(tok[1], tl[1], &out->value)) out->kind = BENCH_CMD_EVREMOTE;
