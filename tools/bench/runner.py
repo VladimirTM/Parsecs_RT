@@ -4,11 +4,15 @@
     runner.py plan.yaml --station station.yaml --out "Capturi Saleale/bench" [--dry-run]
 
 plan.yaml comes from run_order.py; station.yaml describes the bench PC
-(serial ports, ST-LINK serial numbers, OpenOCD, Saleae channels; example in
-station.example.yaml). For every session: flash the boards whose firmware
-changed (OpenOCD / ST-LINK), reset them (uhubctl power cycle if a compatible
-hub is configured, otherwise reset through ST-LINK, recorded in meta.json),
-wait for the BOOT headers; then for every run: RUN on the slaves, start the
+(serial ports, flash and reset method, Saleae channels; example in
+station.example.yaml). For every session: get the boards whose firmware
+changed flashed (flash: manual -> the runner stops, lists which .elf goes on
+which board and waits for Enter; flash: openocd -> through ST-LINK), reset
+them (reset: command -> USB "RESET" command, NVIC_SystemReset; reset: stlink
+-> OpenOCD; reset: uhubctl -> power cycle), recorded in meta.json, and check
+the BOOT headers (stack, configuration, git, board index) against the
+session (manual flash: a wrong board is reported and flashed again); then
+for every run: RUN on the slaves, start the
 Saleae capture (Logic 2 automation API), RUN on the master, wait for RUN_END
 (forwarding the slaves' injection counts with EVREMOTE when the target counts
 events), STOP the slaves, stop and export the capture, write the logs and
@@ -76,14 +80,15 @@ def estimate_run_s(run: dict, est_cycle_ms: dict) -> float:
     return p.get("warm", 30) + dur + 60.0     # + exports, validation
 
 
-def estimate(plan: dict) -> list[dict]:
+def estimate(plan: dict, flash_s: float = 40.0) -> list[dict]:
+    """flash_s: time per firmware change (OpenOCD ~40 s, manual ~180 s for 3 boards)."""
     rows = []
     last_fw = {}
     for s in plan["sessions"]:
         fw = s["firmware"]
         flash = any(last_fw.get(b) != f for b, f in fw.items())
         last_fw.update(fw)
-        sess_s = (40.0 if flash else 0.0) + 15.0
+        sess_s = (flash_s if flash else 0.0) + 15.0
         for r in s["runs"]:
             rs = estimate_run_s(r, s.get("est_cycle_ms", {}))
             rows.append({"stack": s["stack"], "session": s["name"], "config": s["config"], "exp": r["exp"],
@@ -161,7 +166,7 @@ class Board:
                     self.lines.put((m.group(2), m.group(3) or "", time.monotonic()))
 
     def send(self, cmd: str):
-        for _ in range(50):
+        for _ in range(100):    # up to 10 s: the CDC port comes back ~1-2 s after a reset
             try:
                 if self.ser is not None:
                     self.ser.write((cmd + "\n").encode())
@@ -281,7 +286,7 @@ def sha256(path) -> str:
 
 class Runner:
     def __init__(self, plan, station, out_root, serial_opener=None, saleae_factory=None, cmd=None,
-                 force_flash=False, log=print):
+                 force_flash=False, log=print, prompt=input):
         self.plan, self.station, self.root = plan, station, Path(out_root)
         self.base = self.root / plan["campaign"]
         self.base.mkdir(parents=True, exist_ok=True)
@@ -297,10 +302,23 @@ class Runner:
         self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {}
         self.timing = station.get("timing", {})
         self.results = []
+        self.prompt = prompt
+        has_ocd = bool(station.get("openocd", {}).get("program"))
+        self.flash_mode = station.get("flash", "openocd" if has_ocd else "manual")
+        self.reset_mode = station.get("reset", "uhubctl" if station.get("uhubctl") else ("stlink" if has_ocd else "command"))
 
     # --- hardware -------------------------------------------------------
     def _fmt(self, template: list[str], **kw) -> list[str]:
         return [t.format(**kw) for t in template]
+
+    def needs_flash(self, board: str, elf: str) -> bool:
+        key = f"{board}:{self.station['boards'][board].get('stlink', '')}"
+        return self.force_flash or self.state.get(key) != sha256(elf)
+
+    def mark_flashed(self, board: str, elf: str):
+        key = f"{board}:{self.station['boards'][board].get('stlink', '')}"
+        self.state[key] = sha256(elf)
+        self.state_path.write_text(json.dumps(self.state, indent=2))
 
     def flash(self, board: str, elf: str):
         key = f"{board}:{self.station['boards'][board].get('stlink', '')}"
@@ -314,9 +332,17 @@ class Runner:
         self.state_path.write_text(json.dumps(self.state, indent=2))
         return True
 
-    def reset(self, boards: list[str]) -> str:
+    def reset(self, boards: list[str], ports: dict | None = None) -> str:
+        if self.reset_mode == "command":
+            for b in [b for b in boards if b != "master"] + ["master"]:
+                x = ports[b]
+                x.drain()
+                x.send("RESET")
+                if x.wait_for("OK", self.timing.get("reset_ack_s", 2.0)) is None:
+                    self.log(f"  {b}: no OK to RESET (port reopened later)")
+            return "software reset (USB RESET command, NVIC_SystemReset)"
         hub = self.station.get("uhubctl")
-        if hub:
+        if self.reset_mode == "uhubctl" and hub:
             self.cmd(["uhubctl", "-l", str(hub["location"]), "-p", ",".join(str(p) for p in hub["ports"]),
                       "-a", "cycle", "-d", str(hub.get("off_s", 3))])
             return "uhubctl power cycle"
@@ -326,32 +352,84 @@ class Runner:
         return "ST-LINK hardware reset (no switchable hub)"
 
     # --- one session ----------------------------------------------------
+    def read_boots(self, ports: dict) -> dict:
+        boots = {}
+        for n, x in ports.items():
+            x.drain()
+            for _ in range(int(self.timing.get("boot_tries", 10))):
+                x.send("CONFIG?")
+                rest = x.wait_for("BOOT", self.timing.get("boot_wait_s", 1.0))
+                if rest is not None:
+                    boots[n] = kv(rest)
+                    break
+        return boots
+
+    @staticmethod
+    def boot_problems(s: dict, boards: list[str], boots: dict) -> dict:
+        """board -> what is wrong with its BOOT header for this session."""
+        out = {}
+        for n in boards:
+            bt = boots.get(n)
+            if bt is None:
+                out[n] = "no BOOT line"
+                continue
+            why = []
+            if bt.get("stack") != s["stack"]:
+                why.append(f"stack={bt.get('stack')}")
+            if bt.get("cfg") != s["config"]:
+                why.append(f"cfg={bt.get('cfg')}")
+            if s.get("git") and bt.get("git") != s["git"]:
+                why.append(f"git={bt.get('git')}")
+            if n in SLAVE_BOARDS and bt.get("self") != str(SLAVE_BOARDS.index(n)):
+                why.append(f"self={bt.get('self')}")
+            if (n == "master") != (bt.get("role") == "master"):
+                why.append(f"role={bt.get('role')}")
+            if why:
+                out[n] = ", ".join(why)
+        return out
+
+    def manual_flash(self, s: dict, boards: list[str], todo: list[str]):
+        lines = [f"    {n:9s} <- {s['firmware'][n]}" for n in todo]
+        self.log(f"  flash manually ({s['stack']} {s['config']}):\n" + "\n".join(lines))
+        self.prompt("  flash the boards above with ST-LINK, reconnect their USB, then press Enter... ")
+
     def run_session(self, sidx: int, s: dict, sess_no: int):
         boards = ["master"] + [SLAVE_BOARDS[i] for i in s.get("slaves", [0, 1])]
         self.log(f"session {sidx + 1}/{len(self.plan['sessions'])}: {s['stack']} {s['name']} ({s['config']})")
-        flashed = {b: self.flash(b, s["firmware"][b]) for b in boards}
-        reset_kind = self.reset(boards)
         sess_dir = self.base / s["stack"] / f"session_{s['name']}"
         sess_dir.mkdir(parents=True, exist_ok=True)
+        flashed = {}
+        if self.flash_mode == "manual":
+            todo = [n for n in boards if self.needs_flash(n, s["firmware"][n])]
+            flashed = {n: ("manual" if n in todo else False) for n in boards}
+            if todo:
+                self.manual_flash(s, boards, todo)
+        else:
+            flashed = {n: self.flash(n, s["firmware"][n]) for n in boards}
         b = {n: Board(n, self.station["boards"][n]["port"], self.opener, sess_dir / f"{n}.log") for n in boards}
         for x in b.values():
             x.start()
-        boots = {}
         try:
-            time.sleep(self.timing.get("after_reset_s", 2.0))
-            for n, x in b.items():
-                x.drain()
-                for _ in range(int(self.timing.get("boot_tries", 10))):
-                    x.send("CONFIG?")
-                    rest = x.wait_for("BOOT", self.timing.get("boot_wait_s", 1.0))
-                    if rest is not None:
-                        boots[n] = kv(rest)
-                        break
-            missing = [n for n in boards if n not in boots]
-            for r_i, run in enumerate(s["runs"]):
-                if missing:
+            boots, reset_kind = {}, ""
+            for attempt in range(int(self.timing.get("flash_tries", 3))):
+                reset_kind = self.reset(boards, b)
+                time.sleep(self.timing.get("after_reset_s", 2.0))
+                boots = self.read_boots(b)
+                bad = self.boot_problems(s, boards, boots)
+                if not bad:
+                    break
+                self.log("  wrong or missing firmware: " + "; ".join(f"{n}: {w}" for n, w in bad.items()))
+                if self.flash_mode != "manual":
+                    break
+                self.manual_flash(s, boards, list(bad))
+            bad = self.boot_problems(s, boards, boots)
+            if self.flash_mode == "manual" and not bad:
+                for n in boards:
+                    self.mark_flashed(n, s["firmware"][n])
+            for run in s["runs"]:
+                if bad:
                     self.results.append({"session": s["name"], "exp": run["exp"], "ok": False,
-                                         "reason": f"no BOOT from {missing}"})
+                                         "reason": "BOOT: " + "; ".join(f"{n}: {w}" for n, w in bad.items())})
                     continue
                 self.run_with_retries(s, run, b, boots, sess_no, reset_kind, flashed)
         finally:
@@ -489,10 +567,12 @@ class Runner:
         return report
 
 
-def print_dry_run(plan, log=print):
-    rows = estimate(plan)
+def print_dry_run(plan, log=print, flash_s: float = 40.0):
+    rows = estimate(plan, flash_s)
     total = sum(r["est_s"] for r in rows)
-    log(f"campaign {plan['campaign']} (seed {plan.get('seed')}): {len(plan['sessions'])} sessions, {len(rows)} runs")
+    log(f"campaign {plan['campaign']} (seed {plan.get('seed')}): {len(plan['sessions'])} sessions, {len(rows)} runs, "
+        f"{sum(r['flash'] for r in rows)} firmware changes"
+        + (" (sessions grouped by firmware)" if plan.get("grouped_by_firmware") else ""))
     for i, r in enumerate(rows, 1):
         log(f"{i:3d} {r['stack']:10s} {r['session']:14s} {r['exp']:6s} {r['config']} "
             f"{'F ' if r['flash'] else '  '}{r['est_s'] / 60:6.1f} min  {r['params']}  {r['target']}")
@@ -513,10 +593,11 @@ def main(argv=None) -> int:
     plan = yaml.safe_load(Path(a.plan).read_text())
     if a.only_session:
         plan["sessions"] = [s for s in plan["sessions"] if s["name"] == a.only_session]
+    station = yaml.safe_load(Path(a.station).read_text()) if Path(a.station).exists() else {}
     if a.dry_run:
-        print_dry_run(plan)
+        manual = station.get("flash", "manual" if not station.get("openocd", {}).get("program") else "openocd") == "manual"
+        print_dry_run(plan, flash_s=180.0 if manual else 40.0)
         return 0
-    station = yaml.safe_load(Path(a.station).read_text())
     r = Runner(plan, station, a.out, saleae_factory=None if a.no_saleae else Saleae, force_flash=a.force_flash)
     rep = r.run()
     return 0 if rep["failed"] == 0 else 1

@@ -69,18 +69,26 @@ NRST of mobility keeps its own pull-up and the reset button keeps working.
   `tools/bench/station.example.yaml`): SCL, SDA, master PE7, PE8, PE9, PE10,
   PE11, PE12, PE14; comm PE8, PE9, PE10; mobility PE8, PE9, PE10. Digital
   >= 25 MS/s, threshold 3.3 V, the same for every run.
-- **One USB cable per board for ST-LINK (CN1, mini-USB) and one for the
-  application CDC port (CN5, micro-USB)**: 6 ports for 3 boards, 8 with pm.
-  Each board is powered from its ST-LINK port. No switchable hub: between
-  sessions the runner resets the boards through ST-LINK (hardware reset, not
-  a cold start), which is recorded in `meta.json`.
+- **USB, no hub:** during the runs each board has only its application CDC
+  port (CN5, micro-USB) on the PC, plus the Saleae (directly on a USB 3
+  port): 4 ports, 5 with pm (E7 only). ST-LINK (CN1, mini-USB) is plugged in
+  by hand only to flash. CN5 does not power the board, so the boards take
+  5 V from the external supply. Keep every board on the same USB port of the
+  PC (on macOS the `/dev/cu.usbmodem*` name follows the physical port).
+- **Resets between sessions:** the runner sends the USB `RESET` command
+  (`NVIC_SystemReset`): a system reset, not a cold start, recorded in
+  `meta.json`. With ST-LINK cables plugged in (`reset: stlink`) or a hub
+  supported by `uhubctl` (`reset: uhubctl`) the runner can do those instead.
 
 ### Commands (USB CDC, one per line)
 
 ```
 RUN <exp> <params> <target> <min_s> <max_s>
-STOP | STATUS | CONFIG? | EVREMOTE <n>
+STOP | STATUS | CONFIG? | EVREMOTE <n> | RESET
 ```
+
+`RESET` answers `OK reset` and resets the board 50 ms later; during a run it
+is refused (`ERR busy`), so `STOP` comes first.
 
 `params` and `target` are comma-separated `key=value` lists (`-` = empty):
 
@@ -149,10 +157,19 @@ make -C tools/bench check-date-noi-7 DATA7="<path>/Capturi Saleale/date_noi_7"
 | `figures.py` | ECDF/CCDF, R per transaction, task timing |
 
 Setup on the bench PC: `pip install -r tools/bench/requirements.txt`, Logic 2
-with *Preferences > Automation > Enable automation server*, OpenOCD in `PATH`,
+with *Preferences > Automation > Enable automation server*,
 `cp tools/bench/station.example.yaml tools/bench/station.yaml` and fill in the
-ports (`ls /dev/cu.usbmodem*`), the ST-LINK serials (`st-info --probe` or
-`openocd ... -c "adapter serial"`) and the channel numbering. Then:
+ports (`ls /dev/cu.usbmodem*`) and the channel numbering (`flash: manual`,
+`reset: command` by default; OpenOCD and the ST-LINK serials only for
+`flash: openocd`).
+
+Manual flash: when a session needs other firmware, the runner prints which
+`.elf` goes on which board and waits for Enter. After the flash it resets the
+boards with `RESET` and checks every `BOOT` line (stack, configuration, git,
+board index); a board with the wrong firmware is named and the runner asks
+again. `run_order.py` keeps the sessions with the same firmware together, so
+each firmware is flashed once (`--no-group` for the fully random order).
+Then:
 
 ```
 cd tools/bench

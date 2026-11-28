@@ -1,6 +1,14 @@
 # Bench PC description for runner.py. Copy to station.yaml and fill in.
 # Ports: macOS /dev/cu.usbmodem*, Linux /dev/serial/by-id/... (stable across resets).
+# On macOS the name follows the physical USB port: keep each board on the same port.
+
+# No hub: ST-LINK (CN1) is plugged in only to flash, by hand; during the runs
+# each board needs only its application port (CN5) and 5 V from the external supply
+# (CN5 does not power the board).
+flash: manual      # manual | openocd
+reset: command     # command (USB RESET, NVIC_SystemReset) | stlink | uhubctl
 boards:
+  # stlink: ST-LINK serial number, needed only with flash: openocd / reset: stlink
   master:   {port: /dev/cu.usbmodemMASTER,   stlink: "STLINK_SN_MASTER",   serial: "board serial", uid: null}
   comm:     {port: /dev/cu.usbmodemCOMM,     stlink: "STLINK_SN_COMM",     serial: "", uid: null}
   mobility: {port: /dev/cu.usbmodemMOBILITY, stlink: "STLINK_SN_MOBILITY", serial: "", uid: null}
@@ -8,13 +16,14 @@ boards:
   # uid: the 24-hex-digit value printed in the BOOT line; when set, validate_run checks
   # that every board is still in its role.
 
+# Only for flash: openocd / reset: stlink (ST-LINK cables plugged in during the runs).
 openocd:
   program: [openocd, -f, interface/stlink.cfg, -c, "adapter serial {serial}", -f, target/stm32f4x.cfg,
             -c, "program {elf} verify reset exit"]
   reset:   [openocd, -f, interface/stlink.cfg, -c, "adapter serial {serial}", -f, target/stm32f4x.cfg,
             -c, "init; reset run; shutdown"]
 
-# Only with a hub supported by uhubctl (none at the moment): real power cycle between sessions.
+# Only for reset: uhubctl, with a hub supported by uhubctl: real power cycle between sessions.
 # uhubctl: {location: "1-1", ports: [1, 2, 3, 4], off_s: 3}
 
 saleae:
