@@ -1,0 +1,104 @@
+# PARSECS run list (plan 5.1, phase 2). Pilot: run_order.py --campaign pilot;
+# the same file is used again in the final campaign (phase 8).
+#
+# Firmware (tools/bench/build_parsecs.py writes these paths):
+#   C0       main + feature/bench-parsecs, cmake -DBENCH=ON            (all experiments but E1-HP and E10)
+#   C0_nohp  584d904 + feature/bench-parsecs-nohp, -DBENCH_CONFIG=C0_nohp  (E1-HP, plan D2)
+#   C0_80k   as C0 with -DBENCH_I2C_HZ=80000                            (E10)
+# Not run for PARSECS: C1 (equalised budgets = the PARSECS values, so C1 = C0),
+# C2 and E8 (ablations of the other stacks), E9 (read from the RES lines of E1).
+#
+# Stop rule (plan 5.1): target n per slave / ev events, minimum 300 s for
+# PARSECS (>= 7 beats of ~41 s), cap 1200 s, 30 s warm-up excluded (default).
+# Expected cycle: W1 2 x ~120 ms + 10 ms pause (hot-plug probes take 5 % of
+# the ticks), W2 2 x ~4.6 s (host simulation of the adapter: 119 ms / 4.6 s).
+stack: parsecs
+git: null
+firmware:
+  C0:      {master: ../../../build-bench/C0/master.elf, comm: ../../../build-bench/C0/comm.elf,
+            mobility: ../../../build-bench/C0/mobility.elf, pm: ../../../build-bench/C0/pm.elf}
+  C0_nohp: {master: ../../../build-bench/C0_nohp/master.elf, comm: ../../../build-bench/C0_nohp/comm.elf,
+            mobility: ../../../build-bench/C0_nohp/mobility.elf}
+  C0_80k:  {master: ../../../build-bench/C0_80k/master.elf, comm: ../../../build-bench/C0_80k/comm.elf,
+            mobility: ../../../build-bench/C0_80k/mobility.elf}
+est_cycle_ms: {W1: 252, W2: 9300}
+slaves: [0, 1]
+setup: "comm + mobility on the bus, pm off the bus (SCL/SDA disconnected), PE13 -> NRST mobility"
+
+sessions:
+  # T0 (plan 5.5): 100 W1 cycles + 10 W2 cycles, 100 % PASS, DWT vs PE7 < 1 us.
+  # Run it alone first: runner.py plan.yaml --only-session T0
+  - name: T0
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: T0,   params: {w: 1, warm: 0}, target: {n: 100}, min_s: 0, max_s: 300}
+      - {exp: T0W2, params: {w: 2, warm: 0}, target: {n: 10},  min_s: 0, max_s: 600}
+
+  # E1 nominal (RQ1): W1, p = 0, no load; C0 in 3 sessions (reset between them).
+  - name: E1_C0_s1
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: E1, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1200}
+  - name: E1_C0_s2
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: E1, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1200}
+  - name: E1_C0_s3
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: E1, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1200}
+
+  # Everything else of C0 in one session, runs in random order.
+  - name: C0_rest
+    config: C0
+    runs:
+      # E2 large block (RQ1, RQ3, RQ6)
+      - {exp: E2,   params: {w: 2}, target: {n: 100}, min_s: 300, max_s: 1200}
+      # E3 error rate (RQ2, RQ3): Bernoulli 1e-3 / 1e-2 both directions, periodic N = 97, W2 at 1e-3
+      - {exp: E3a,  params: {w: 1, fm: bern, p: 1e-3, fdir: both, fseed: 101}, target: {n: 1000, ev: 300}, min_s: 300, max_s: 1200}
+      - {exp: E3b,  params: {w: 1, fm: bern, p: 1e-2, fdir: both, fseed: 111}, target: {n: 1000, ev: 300}, min_s: 300, max_s: 1200}
+      - {exp: E3c,  params: {w: 1, fm: per, n: 97, fdir: both},                target: {n: 1000, ev: 300}, min_s: 300, max_s: 1200}
+      - {exp: E3d,  params: {w: 2, fm: bern, p: 1e-3, fdir: both, fseed: 121}, target: {n: 100, ev: 300},  min_s: 300, max_s: 1200}
+      # E4 bursts (RQ2): SCL+SDA low 100 ms / 2000 ms every 20th cycle
+      - {exp: E4a,  params: {w: 1, hold: 100, hold_every: 20},  target: {ev: 100}, min_s: 300, max_s: 1200}
+      - {exp: E4b,  params: {w: 1, hold: 2000, hold_every: 20}, target: {ev: 100}, min_s: 300, max_s: 1200}
+      # E5 node failure (RQ2, RQ4): NRST of mobility 2 s, uniform interval in [2.5, 7.5] s
+      - {exp: E5,   params: {w: 1, nrst: 2000, nrst_mean: 5000, nrst_seed: 131}, target: {ev: 100}, min_s: 300, max_s: 1200}
+      # E6 CPU interference (RQ5): 50 % load, load tasks above myTestTask (reference: E1)
+      - {exp: E6,   params: {w: 1, load: 50}, target: {n: 1000}, min_s: 300, max_s: 1200}
+
+  # E7 scaling (RQ6): 1 slave and 3 slaves (2 slaves = E1). The bus changes,
+  # the runner stops and asks for it (setup).
+  - name: E7_1slave
+    config: C0
+    slaves: [0]
+    setup: "only comm on the bus: mobility and pm SCL/SDA disconnected (PE13 -> NRST may stay)"
+    shuffle: false
+    runs:
+      - {exp: E7a, params: {w: 1, slaves: 1}, target: {n: 1000}, min_s: 300, max_s: 1200}
+  - name: E7_3slaves
+    config: C0
+    slaves: [0, 1, 2]
+    setup: "comm + mobility + pm on the bus, pm USB (CN5) on the PC"
+    shuffle: false
+    runs:
+      - {exp: E7b, params: {w: 1, slaves: 7}, target: {n: 1000}, min_s: 300, max_s: 1200}
+
+  # E1-HP (plan D2): main @ 584d904, no hot-plug, same bench application.
+  - name: E1HP_s1
+    config: C0_nohp
+    shuffle: false
+    runs:
+      - {exp: E1HP, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1200}
+
+  # E10 electrical validity: 80 kHz, rise time on an analog channel of SDA/SCL.
+  - name: E10_80k
+    config: C0_80k
+    setup: "comm + mobility on the bus, pm off; Saleae analog channel on SDA (and SCL) for the rise time"
+    shuffle: false
+    runs:
+      - {exp: E10, params: {w: 1}, target: {n: 1000}, min_s: 300, max_s: 1200}

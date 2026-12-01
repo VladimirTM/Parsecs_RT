@@ -153,6 +153,31 @@ flags of the PARSECS CMake projects (`-mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16
 - CMake and Ninja: `pip install cmake ninja`, or the ones shipped with CLion.
 - The `.elf` files are built once and flashed as they are; the board PC needs
   no toolchain, only ST-LINK for the manual flash.
+## PARSECS (phase 2, `feature/bench-parsecs`)
+
+| Where | What |
+|---|---|
+| `PARSECS/PARSECS_Bench.h`, `PARSECS_Layer1.c` | the only change in `PARSECS/`: the TX byte of Layer 1 (master `start_round`, slave `HAL_I2C_AddrCallback`) goes through `PARSECS_BENCH_TX()`, after the existing `fault_inject()`; without `-DBENCH` the macro is `(b)` |
+| `bench/parsecs/transport.c` | `bench_transport` over `PARSECS_Protocol_USER_Send/Receive`: W1 = GetRequest 0x01 / GetResponse (BER Integer), W2 = CallRequest 0xFE / CallResponse with the 997 B as one BER OctetString (WIT frame 1014 B, 5 PDUs); bus holds through `PARSECS_Layer1_HoldLinesLow/ReleaseLines`; `C` line counters `retx`, `ldown` (LINK_DOWN events), `link`, `hp` (A/L/V = ABSENT/LINKING/ACTIVE), `l7err`, `unexp` |
+| `bench/parsecs/bench.cmake` | `-DBENCH=ON` adds `bench/common/bench_*.c` + the adapter and the `BENCH_*` defines; off by default |
+| `PARSECS_RT_*/Core/Src/freertos.c` | bench loop instead of `MyDemoTask` (PE8 = Low Level job, PE10 = High Level job), idle hook, no heartbeat task, `myTestTask` stack 600 words (generated attribute, inside `#ifdef BENCH`: re-check after a CubeMX regeneration) |
+| `stm32f4xx_it.c`, `usbd_cdc_if.c`, `FreeRTOSConfig.h`, `i2c.c` | PE9 around the I2C1 EV/ER and DMA1 Stream0/6 handlers, `bench_cmd_rx`, `configUSE_IDLE_HOOK 1`, `BENCH_I2C_HZ` (E10); all in USER CODE sections under `#ifdef BENCH` |
+| `feature/bench-parsecs-nohp` | the same commits on `584d904` (E1-HP, no hot-plug) |
+| `test/bench_parsecs/` | end-to-end host test: real PARSECS L2-L7 + bench app + adapter in 3 processes, Layer 1 stand-in, W1/W2/faults/holds (`make -C test/bench_parsecs run`) |
+
+Build (`tools/bench/build_parsecs.py`, writes `build-bench/<config>/<board>.elf` for `campaign/parsecs.yaml`):
+
+```
+python3 tools/bench/build_parsecs.py --config C0          # master, comm, mobility, pm
+python3 tools/bench/build_parsecs.py --config C0_80k      # E10
+python3 tools/bench/build_parsecs.py --config C0_nohp --src <worktree of feature/bench-parsecs-nohp>
+python3 tools/bench/build_parsecs.py --config plain --compare <dir with master.elf, comm.elf built from main>
+```
+
+By hand: `cmake -DBENCH=ON -DBENCH_CONFIG=C0 [-DBENCH_I2C_HZ=80000]`, slave
+images with `-DCMAKE_C_FLAGS=-DPARSECS_SLAVE_INDEX=<0|1|2>`. The stack's own
+debug lines (`I2C_PROTOCOL_DEBUG` in `PARSECS_Debug.h`, on in `main`) stay on:
+they are part of the measured build.
 
 ## Host tests
 
