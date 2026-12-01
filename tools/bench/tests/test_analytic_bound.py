@@ -148,3 +148,11 @@ def test_date_noi_7_wire():
         assert t["slave: DATA in -> ACK out (c)"] == {1: 365}
         assert t["master: DATA in -> ACK out"] == {2: 365}
         assert not w[s]["retransmissions"]
+
+
+def test_w2b_bench_adaptor_frames():
+    """W2 of the bench adaptor: 997 B as one BER OctetString (4 B more each way)."""
+    w2, w2b = model(workload="W2"), model(workload="W2B")
+    assert w2b.req[-1] == w2.req[-1] + 4 and w2b.resp[-1] == w2.resp[-1] + 4
+    assert w2b.req[:-1] == w2.req[:-1]
+    assert w2b.R(0) > w2.R(0)

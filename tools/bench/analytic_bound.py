@@ -60,7 +60,7 @@ ANCHORS = [
     ("job order L3 TX, L2 TX, L1, L2 RX, L3 RX", "PARSECS/PARSECS_LowLevelTask.c", r"PARSECS_TRANSMIT_LAYER3\(&slaves\[i\]\);"),
     ("HL runs every tick for every board", "PARSECS/PARSECS_HighLevelTask.c", r"PARSECS_Protocol_Interface_Task_Slave\(&CORE_TX_Wit_Boards\[i\]\);"),
     ("probe: one tick in HOTPLUG_PROBE_PERIOD_TICKS", "PARSECS/PARSECS_HotPlug.c", r"\+\+probe_ticks < HOTPLUG_PROBE_PERIOD_TICKS"),
-    ("master: TX byte peeked at round start", "PARSECS/PARSECS_Layer1.c", r"tx_byte_val = have_tx \? fault_inject\(PARSECS_RingPeekOne\(&slave->l1_buffer_tx\)\) : DUMMY_BYTE;\n\ttx_consume"),
+    ("master: TX byte peeked at round start", "PARSECS/PARSECS_Layer1.c", r"tx_byte_val = have_tx \? (?:PARSECS_BENCH_TX\()?fault_inject\(PARSECS_RingPeekOne\(&slave->l1_buffer_tx\)\)\)? : DUMMY_BYTE;\n\ttx_consume"),
     ("master: l1_rounds counted at round start", "PARSECS/PARSECS_Layer1.c", r"\t\tslave->l1_rounds\+\+;"),
     ("master: RX byte written by the DMA ISR", "PARSECS/PARSECS_Layer1.c", r"PARSECS_RingWriteOne\(&l1_active_slave->l1_buffer_rx, rx_byte_val\);"),
     ("slave: TX byte peeked at read-address match", "PARSECS/PARSECS_Layer1.c", r"phase = PHASE_TRANSMIT;"),
@@ -138,6 +138,10 @@ WORKLOADS = {
     # name: (WIT request length, WIT response length)
     "W1": (WIT_HDR_REQ + 1, WIT_HDR_RESP + 2),          # GetRequest Null / GetResponse Integer
     "W2": (WIT_HDR_REQ + 997, WIT_HDR_RESP + 997),      # CallRequest 0xFE, 997 B BER, echoed
+    # bench adaptor (bench/parsecs/transport.c, feature/bench-parsecs): the 997 B
+    # of the bench W2 payload are not BER, so they travel as one BER OctetString
+    # (tag 1 B + length 3 B): 1001 B of BER each way
+    "W2B": (WIT_HDR_REQ + 1001, WIT_HDR_RESP + 1001),
 }
 
 
@@ -431,7 +435,7 @@ def analyse_wire(path):
 
 def tables(c, slaves, probes) -> str:
     out = []
-    for wl in ("W1", "W2"):
+    for wl in WORKLOADS:
         m1 = Model(c, slaves, probes, workload=wl)
         m2 = Model(c, slaves, probes, workload=wl, fault_model="M2")
         out.append(f"{wl}: request frames {m1.req}, response frames {m1.resp}; N={slaves}, probes={probes}")
