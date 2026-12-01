@@ -271,3 +271,11 @@ which is the worst-case path the bound assumes.
 - Report `max observed / R_k` (tightness) per experiment and the number of values above `R_k` (H2a: 0). Values above the M1 bound but below M2 point to a false frame (A7) and are listed separately; values above M2 mean an assumption of §3 did not hold in that run (expected only in E4–E6, which break A1/A5/A6 on purpose).
 - E7 uses the N = 1 / N = 3 rows; E10 (80 kHz) does not change the bound as long as a round still fits in the tick (≈ 0.5 ms at 80 kHz), and the round-trip should stay at the same tick counts.
 - Phase 2 must rerun `analytic_bound.py` if the W2 adaptor encodes the 997 B differently (another WIT length) or if `bench_app_tick()` is not called where `MyDemoTask()` was.
+- Done in phase 2: `bench_app_tick()` is where `MyDemoTask()` was. The W2 adaptor sends the 997 B as one BER OctetString (the bench payload is not BER), so 1001 B of BER, WIT 1014 / 1015 B, last segments 24 / 25 B instead of 20 / 21: workload `W2B` of the script, used for every W2 run of the bench (E2, E3d, T0W2). W1 is unchanged (BER Null / BER Integer, as in the demo).
+
+| W2B (ms) | nominal | k=0 | k=1 M1 / M2 | k=2 | k=3 |
+|---|---|---|---|---|---|
+| N=2, no probes (`584d904`) | 4384.0 | 4404 | 5092 / 5564 | 5920 / 6864 | 7028 / 8444 |
+| N=2, probes (pilot E2, E3d) | 4614.7 | 4636 | 5360 / 5857 | 6232 / 7226 | 7398 / 8889 |
+| N=1, probes | 2317.9 | 2329 | 2691 / 2939 | 3127 / 3624 | 3710 / 4455 |
+| N=3, probes | 6921.1 | 6953 | 8039 / 8785 | 9347 / 10837 | 11096 / 13332 |
