@@ -334,6 +334,36 @@ TEST(test_hung_round_times_out)
 	for (int i = 0; i < 4; i++) CHECK(st[i].errors == 0 && st[i].recvd == st[i].sent);
 }
 
+TEST(test_hold_stops_rounds_and_aborts)
+{
+	/* E4: while the bench holds SCL/SDA low the master neither starts a
+	 * round nor aborts one (an abort re-initialises I2C1 and ends the hold). */
+	stream_t st[4];
+	init_streams(st);
+	fail_pct = 0;
+	setup(32, false);
+	bench_fault_init(true);
+	forced = F_HANG;
+	hung = aborts = 0;
+	m_inst.mtick(1);                         /* round started, never completes */
+	CHECK(hung == 1U);
+	bench_fault_hold_start(100U, 2U);
+	CHECK(bench_fault_hold_active());
+	for (uint32_t t = 2; t <= 101; t++)
+	{
+		bench_fault_tick(t);
+		m_inst.mtick(t);
+	}
+	CHECK(hung == 1U && aborts == 0U);       /* nothing during 100 ms */
+	bench_fault_tick(102);                   /* hold ends */
+	CHECK(!bench_fault_hold_active());
+	forced = F_NONE;
+	m_inst.mtick(102);                       /* the cut round times out now */
+	CHECK(aborts == 1U);
+	run(2000, st);
+	for (int i = 0; i < 4; i++) CHECK(st[i].errors == 0 && st[i].recvd == st[i].sent);
+}
+
 TEST(test_fault_injection_passes_through)
 {
 	stream_t st[4];
@@ -359,6 +389,7 @@ int main(void)
 	RUN(test_lossless_with_failures);
 	RUN(test_k1_and_bad_frame);
 	RUN(test_hung_round_times_out);
+	RUN(test_hold_stops_rounds_and_aborts);
 	RUN(test_fault_injection_passes_through);
 	printf("%d checks, %d failures\n", checks, failures);
 	return failures == 0 ? 0 : 1;
