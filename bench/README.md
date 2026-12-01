@@ -138,6 +138,7 @@ make -C test/bench run      # 14 + 5 test groups: fault, W2, commands, time/log,
 make -C test/bench syntax   # target-only code against the STM32/FreeRTOS headers (no ARM toolchain)
 make -C tools/bench test    # host tests + pytest (stats, EVT, parser, capture tools, validation, runner)
 make -C tools/bench check-date-noi-7 DATA7="<path>/Capturi Saleale/date_noi_7"
+make -C tools/bench check-bound DATA7="<path>/date_noi_7" DATA8="<path>/date_noi_8"
 ```
 
 ## Tools (`tools/bench/`)
@@ -155,6 +156,7 @@ make -C tools/bench check-date-noi-7 DATA7="<path>/Capturi Saleale/date_noi_7"
 | `stats.py` | ECDF, block bootstrap, Brown-Forsythe, Mann-Whitney + Cliff's delta, Wilson, Holm, ACF, Welch, windows |
 | `evt.py` | block maxima, Gumbel/GEV, independence/identical-distribution tests, pWCET |
 | `figures.py` | ECDF/CCDF, R per transaction, task timing |
+| `analytic_bound.py` | PARSECS latency bound R_k and time to LINK_DOWN from the code constants (`bench/ANALYTIC_BOUND.md`); checks PE7 pulses, logs and the I2C table against it |
 
 Setup on the bench PC: `pip install -r tools/bench/requirements.txt`, Logic 2
 with *Preferences > Automation > Enable automation server*,
