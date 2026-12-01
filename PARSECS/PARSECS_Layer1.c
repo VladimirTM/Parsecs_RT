@@ -21,6 +21,7 @@
 #include "main.h"
 #include "i2c.h"
 #include "log.h"
+#include "PARSECS_Bench.h"
 
 #define DUMMY_BYTE                  0x00U
 #define MAX_CONSEC_ERRORS           10U
@@ -251,7 +252,7 @@ static void start_round(SLAVE *slave)
 		CLEAR_BIT(hi2c1.Instance->CR1, I2C_CR1_STOP);
 	}
 
-	tx_byte_val = have_tx ? fault_inject(PARSECS_RingPeekOne(&slave->l1_buffer_tx)) : DUMMY_BYTE;
+	tx_byte_val = have_tx ? PARSECS_BENCH_TX(fault_inject(PARSECS_RingPeekOne(&slave->l1_buffer_tx))) : DUMMY_BYTE;
 	tx_consume = have_tx;
 	active_i2c_address = slave->i2c_address;
 
@@ -608,7 +609,7 @@ void HAL_I2C_AddrCallback(I2C_HandleTypeDef *hi2c, uint8_t TransferDirection,
 	{
 		phase = PHASE_TRANSMIT;
 		bool have_tx = !PARSECS_RingEmpty(&slave->l1_buffer_tx);
-		tx_byte_val = have_tx ? fault_inject(PARSECS_RingPeekOne(&slave->l1_buffer_tx)) : DUMMY_BYTE;
+		tx_byte_val = have_tx ? PARSECS_BENCH_TX(fault_inject(PARSECS_RingPeekOne(&slave->l1_buffer_tx))) : DUMMY_BYTE;
 		tx_pending = have_tx;
 		if (HAL_I2C_Slave_Seq_Transmit_DMA(hi2c, (uint8_t *)&tx_byte_val, 1U,
 		                                    I2C_FIRST_AND_LAST_FRAME) != HAL_OK)
