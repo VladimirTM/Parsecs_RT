@@ -10,8 +10,9 @@
 #
 # Stop rule (plan 5.1): target n per slave / ev events, minimum 300 s for
 # PARSECS (>= 7 beats of ~41 s), cap 1200 s, 30 s warm-up excluded (default).
+# E1 and E1-HP: cap 1320 s (5000 cycles x ~252 ms = 1260 s does not fit in 20 min).
 # Expected cycle: W1 2 x ~120 ms + 10 ms pause (hot-plug probes take 5 % of
-# the ticks), W2 2 x ~4.6 s (host simulation of the adapter: 119 ms / 4.6 s).
+# the ticks), W2 2 x ~4.6 s (bench/ANALYTIC_BOUND.md: W1 120.0 ms, W2B 4614.7 ms nominal).
 stack: parsecs
 git: null
 firmware:
@@ -40,17 +41,17 @@ sessions:
     config: C0
     shuffle: false
     runs:
-      - {exp: E1, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1200}
+      - {exp: E1, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1320}
   - name: E1_C0_s2
     config: C0
     shuffle: false
     runs:
-      - {exp: E1, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1200}
+      - {exp: E1, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1320}
   - name: E1_C0_s3
     config: C0
     shuffle: false
     runs:
-      - {exp: E1, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1200}
+      - {exp: E1, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1320}
 
   # Everything else of C0 in one session, runs in random order.
   - name: C0_rest
@@ -93,7 +94,7 @@ sessions:
     config: C0_nohp
     shuffle: false
     runs:
-      - {exp: E1HP, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1200}
+      - {exp: E1HP, params: {w: 1}, target: {n: 5000}, min_s: 300, max_s: 1320}
 
   # E10 electrical validity: 80 kHz, rise time on an analog channel of SDA/SCL.
   - name: E10_80k
