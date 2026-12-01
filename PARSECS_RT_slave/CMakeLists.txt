@@ -67,6 +67,8 @@ list(APPEND SOURCES ${CMAKE_SOURCE_DIR}/../ringbuffer/ringbuf.c)
 list(APPEND SOURCES ${CMAKE_SOURCE_DIR}/../berlib/src/berc/ber.c)
 file(GLOB PARSECS_SOURCES ${CMAKE_SOURCE_DIR}/../PARSECS/*.c)
 list(APPEND SOURCES ${PARSECS_SOURCES})
+# Bench build for the I2C stack comparison: off unless configured with -DBENCH=ON
+include(${CMAKE_SOURCE_DIR}/../bench/parsecs/bench.cmake)
 
 set(LINKER_SCRIPT ${CMAKE_SOURCE_DIR}/STM32F407VGTX_FLASH.ld)
 

@@ -30,6 +30,11 @@
 #include "PARSECS_LowLevelTask.h"
 #include "PARSECS_HighLevelTask.h"
 #include "log.h"
+#ifdef BENCH
+#include "bench_app.h"
+#include "bench_probe.h"
+#include "bench_parsecs.h"
+#endif
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -75,7 +80,11 @@ const osThreadAttr_t defaultTask_attributes = {
 osThreadId_t myTestTaskHandle;
 const osThreadAttr_t myTestTask_attributes = {
   .name = "myTestTask",
+#ifdef BENCH
+  .stack_size = 600 * 4,   /* bench log lines are formatted in this task */
+#else
   .stack_size = 300 * 4,
+#endif
   .priority = (osPriority_t) osPriorityLow,
 };
 
@@ -165,7 +174,10 @@ void MX_FREERTOS_Init(void) {
 
   /* USER CODE BEGIN RTOS_THREADS */
   logTaskHandle = osThreadNew(LOG_TaskStart, NULL, &logTask_attributes);
+#ifndef BENCH
+  /* Bench build: no demo heartbeat, bench lines go out only in the cycle pause. */
   heartbeatTaskHandle = osThreadNew(HeartbeatTaskStart, NULL, &heartbeatTask_attributes);
+#endif
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -205,6 +217,26 @@ void myTestTaskStart(void *argument)
 {
   /* USER CODE BEGIN myTestTaskStart */
   /* LowLevelTask pumps L3/L2/L1; High Level job then USER_Send/Receive demo. */
+#ifdef BENCH
+  /* Bench build: the common test application replaces MyDemoTask (bench/README.md);
+   * PE8 = Low Level job, PE10 = High Level job. */
+  bench_parsecs_init();
+  bench_app_register_task("myTestTask", myTestTaskHandle);
+  bench_app_register_task("logTask", logTaskHandle);
+  bench_app_register_task("defaultTask", defaultTaskHandle);
+  for(;;)
+  {
+    bench_parsecs_tick();
+    BENCH_PROBE_HI(BENCH_PIN_COMM);
+    PARSECS_LowLevelTask();
+    BENCH_PROBE_LO(BENCH_PIN_COMM);
+    BENCH_PROBE_HI(BENCH_PIN_APP);
+    PARSECS_Protocol_Interface_Task();
+    BENCH_PROBE_LO(BENCH_PIN_APP);
+    bench_app_tick();
+    osDelay(1);
+  }
+#else
   for(;;)
   {
     PARSECS_LowLevelTask();
@@ -212,11 +244,19 @@ void myTestTaskStart(void *argument)
     MyDemoTask();
     osDelay(1);
   }
+#endif
   /* USER CODE END myTestTaskStart */
 }
 
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
+#ifdef BENCH
+/* configUSE_IDLE_HOOK is 1 in the bench build (FreeRTOSConfig.h): CPU load figure. */
+void vApplicationIdleHook(void)
+{
+  bench_app_idle_hook();
+}
+#else
 /* After 5 s myTestTask has run several round trips, so the stack report
  * reflects its deepest path (worst case with I2C_PROTOCOL_DEBUG on).
  * Values are free stack in words (4 bytes). */
@@ -238,5 +278,6 @@ static void HeartbeatTaskStart(void *argument)
     }
   }
 }
+#endif
 /* USER CODE END Application */
 
