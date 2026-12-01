@@ -1,7 +1,7 @@
 # MIN (plan phase 4): entries of the final campaign (plan 5.1, phase 8).
 # Firmware from bench/min/build.sh (bench/min/build/<config>/<board>.elf).
-# Seeds of the fault experiments are the ones of every stack (same fseed per
-# experiment, so the injected byte positions follow the same LFSR stream).
+# Seeds and setups are those of campaign/parsecs.yaml (same fseed / nrst_seed
+# per experiment for every stack, so the injections follow the same stream).
 # Not here: E8b-d (libcsp/tinyproto only), E10 (decided after E1), E1-HP (PARSECS only).
 stack: min
 git: null
@@ -16,6 +16,7 @@ firmware:
 # to be replaced by the T0 numbers.
 est_cycle_ms: {W1: 25, W2: 300}
 slaves: [0, 1]
+setup: "comm + mobility on the bus, pm off the bus (SCL/SDA disconnected), PE13 -> NRST mobility"
 sessions:
   - name: T0
     config: C0
@@ -49,20 +50,28 @@ sessions:
     config: C0
     runs:
       - {exp: E2,  params: {w: 2, slaves: 3}, target: {n: 100}, min_s: 120, max_s: 1200}
-      - {exp: E3a, params: {w: 1, slaves: 3, fm: bern, p: 1e-3, fdir: both, fseed: 11}, target: {n: 1000, ev: 300}, min_s: 120, max_s: 1200}
-      - {exp: E3b, params: {w: 1, slaves: 3, fm: bern, p: 1e-2, fdir: both, fseed: 12}, target: {n: 1000, ev: 300}, min_s: 120, max_s: 1200}
+      - {exp: E3a, params: {w: 1, slaves: 3, fm: bern, p: 1e-3, fdir: both, fseed: 101}, target: {n: 1000, ev: 300}, min_s: 120, max_s: 1200}
+      - {exp: E3b, params: {w: 1, slaves: 3, fm: bern, p: 1e-2, fdir: both, fseed: 111}, target: {n: 1000, ev: 300}, min_s: 120, max_s: 1200}
       - {exp: E3c, params: {w: 1, slaves: 3, fm: per, n: 97, fdir: both}, target: {n: 1000, ev: 300}, min_s: 120, max_s: 1200}
-      - {exp: E3d, params: {w: 2, slaves: 3, fm: bern, p: 1e-3, fdir: both, fseed: 13}, target: {n: 100, ev: 300}, min_s: 120, max_s: 1200}
+      - {exp: E3d, params: {w: 2, slaves: 3, fm: bern, p: 1e-3, fdir: both, fseed: 121}, target: {n: 100, ev: 300}, min_s: 120, max_s: 1200}
       - {exp: E4a, params: {w: 1, slaves: 3, hold: 100, hold_every: 20}, target: {ev: 100}, min_s: 120, max_s: 1200}
       - {exp: E4b, params: {w: 1, slaves: 3, hold: 2000, hold_every: 20}, target: {ev: 100}, min_s: 120, max_s: 1200}
-      - {exp: E5,  params: {w: 1, slaves: 3, nrst: 2000, nrst_mean: 5000, nrst_seed: 5}, target: {ev: 100}, min_s: 120, max_s: 1200}
+      - {exp: E5,  params: {w: 1, slaves: 3, nrst: 2000, nrst_mean: 5000, nrst_seed: 131}, target: {ev: 100}, min_s: 120, max_s: 1200}
       - {exp: E6,  params: {w: 1, slaves: 3, load: 50}, target: {n: 1000}, min_s: 120, max_s: 1200}
-  # E7: pm (0x0A) on the bus only for this session
-  - name: E7_C0
+  # E7 scaling: 1 slave and 3 slaves (2 slaves = E1); the runner asks for the bus change (setup)
+  - name: E7_1slave
     config: C0
-    slaves: [0, 1, 2]
+    slaves: [0]
+    setup: "only comm on the bus: mobility and pm SCL/SDA disconnected (PE13 -> NRST may stay)"
+    shuffle: false
     runs:
       - {exp: E7a, params: {w: 1, slaves: 1}, target: {n: 1000}, min_s: 120, max_s: 1200}
+  - name: E7_3slaves
+    config: C0
+    slaves: [0, 1, 2]
+    setup: "comm + mobility + pm on the bus, pm USB (CN5) on the PC"
+    shuffle: false
+    runs:
       - {exp: E7b, params: {w: 1, slaves: 7}, target: {n: 1000}, min_s: 120, max_s: 1200}
   # E8a: the bus schedule of PARSECS (1 B per round per direction), C1 timeouts
   - name: E8a_C1K1
