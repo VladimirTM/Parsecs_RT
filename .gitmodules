@@ -4,3 +4,6 @@
 [submodule "berlib"]
 	path = berlib
 	url = https://gitlab.upt.ro/DSPLabs-public/berlib.git
+[submodule "third_party/min"]
+	path = third_party/min
+	url = https://github.com/min-protocol/min.git
