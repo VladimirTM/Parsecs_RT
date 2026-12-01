@@ -174,6 +174,15 @@ static void round_end(bool ok)
 
 void bp_master_tick(uint32_t now_ms)
 {
+	/* Bus hold (E4): SCL/SDA are GPIO outputs driven low. A round timeout
+	 * here would abort and re-initialise I2C1, which puts the pins back on
+	 * the I2C function and ends the hold early; so nothing starts and
+	 * nothing is aborted until bench_fault_tick releases the lines. A round
+	 * cut by the hold times out on the first tick after it. */
+	if (bench_fault_hold_active())
+	{
+		return;
+	}
 	if (round_active)
 	{
 		if (now_ms - round_start_ms >= BP_ROUND_TIMEOUT_MS)
