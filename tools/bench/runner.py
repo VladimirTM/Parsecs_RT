@@ -543,6 +543,7 @@ class Runner:
             "config": s["config"], "session": s["name"], "exp": run["exp"], "params": params, "target": target,
             "params_str": params_str, "target_str": target_str, "slave_params_str": slave_str,
             "min_s": run["min_s"], "max_s": run["max_s"], "git": s.get("git"), "slaves": slaves,
+            "setup": s.get("setup"),
             "reset_boards": reset_boards, "reset_between_sessions": reset_kind, "flashed": flashed,
             "firmware": {n: s["firmware"][n] for n in boards},
             "firmware_sha256": {n: sha256(s["firmware"][n]) for n in boards},
@@ -557,8 +558,12 @@ class Runner:
 
     def run(self):
         per_stack = {}
+        setup = None
         for i, s in enumerate(self.plan["sessions"]):
             per_stack[s["stack"]] = per_stack.get(s["stack"], 0) + 1
+            if s.get("setup") and s["setup"] != setup:
+                setup = s["setup"]
+                self.prompt(f"  physical setup for session {s['name']}: {setup}\n  set it up, then press Enter... ")
             self.run_session(i, s, per_stack[s["stack"]])
         report = {"campaign": self.plan["campaign"], "results": self.results,
                   "valid": sum(r["ok"] for r in self.results), "failed": sum(not r["ok"] for r in self.results)}

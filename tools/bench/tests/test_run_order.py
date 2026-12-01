@@ -81,3 +81,12 @@ def test_dry_run_estimate(tmp_path, capsys):
     e1 = next(r for r in rows if r["exp"] == "E1")
     assert e1["est_s"] in (30 + 1200 + 60 + 55, 30 + 1200 + 60 + 15)
     assert total == pytest.approx(sum(r["est_s"] for r in rows))
+
+
+def test_setup_kept_together_inside_a_firmware_group(tmp_path):
+    c = run_order.load_campaign(campaign(tmp_path, "a"))
+    c["sessions"] = [{"name": f"s{i}", "config": "C0", "setup": "two" if i % 2 else "one",
+                      "runs": [{"exp": "E1", "target": {"n": 1}, "min_s": 0, "max_s": 1}]} for i in range(8)]
+    plan = run_order.build([c], seed=5, campaign_name="pilot")
+    setups = [s["setup"] for s in plan["sessions"]]
+    assert 1 + sum(a != b for a, b in zip(setups, setups[1:])) == 2

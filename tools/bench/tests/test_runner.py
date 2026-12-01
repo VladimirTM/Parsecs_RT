@@ -169,6 +169,23 @@ def test_manual_flash_and_command_reset(bench):
     assert rep["valid"] == 1 and not asked
 
 
+def test_setup_prompt_only_when_it_changes(bench):
+    sims, fw, station, calls, tmp, opener = bench
+    asked = []
+    run = [{"exp": "E1", "params": {"w": 1, "warm": 0}, "target": {"n": 5}, "min_s": 0, "max_s": 60}]
+    plan = {"campaign": "pilot", "seed": 1, "sessions": [
+        dict(session("a", "C0", fw, run), setup="comm + mobility"),
+        dict(session("b", "C0", fw, run), setup="comm + mobility"),
+        dict(session("c", "C0", fw, run), setup="comm only")]}
+    rep = runner.Runner(plan, station, tmp / "setup", serial_opener=opener,
+                        saleae_factory=lambda cfg: StubSaleae(cfg, sims["master"]), cmd=cmd_of(calls, sims),
+                        log=lambda m: None, prompt=lambda m: asked.append(m) or "").run()
+    assert rep["valid"] == 3
+    assert len(asked) == 2 and "comm only" in asked[1]
+    meta = json.loads((tmp / "setup" / "pilot" / "sim" / "E1_C0_s3" / "meta.json").read_text())
+    assert meta["setup"] == "comm only"
+
+
 def test_rename_channels(tmp_path):
     p = tmp_path / "digital.csv"
     p.write_text("Time [s],Channel 2,Channel 8\n0.0,0,0\n1.0,1,0\n")

@@ -11,6 +11,7 @@ Campaign file (tools/bench/campaign/<stack>.yaml):
       - name: E1_C0_s1              # a session = one firmware, one reset, runs without re-flash
         config: C0
         shuffle: false              # E1 sessions have one run; others are shuffled
+        setup: comm + mobility      # optional: physical setup; the runner asks for it when it changes
         runs:
           - {exp: E1, params: {w: 1, slaves: 3}, target: {n: 5000}, min_s: 300, max_s: 1200}
 
@@ -70,11 +71,12 @@ def fw_key(session: dict) -> tuple:
 
 
 def group_by_firmware(sessions: list[dict]) -> list[dict]:
-    """Stable grouping: groups in order of first appearance, sessions keep their order."""
+    """Stable grouping: groups in order of first appearance, sessions keep their order.
+    Inside a firmware group the sessions with the same physical setup stay together."""
     groups = {}
     for s in sessions:
-        groups.setdefault(fw_key(s), []).append(s)
-    return [s for g in groups.values() for s in g]
+        groups.setdefault(fw_key(s), {}).setdefault(s.get("setup"), []).append(s)
+    return [s for g in groups.values() for sub in g.values() for s in sub]
 
 
 def build(campaigns: list[dict], seed: int, campaign_name: str, group: bool = True) -> dict:
@@ -89,6 +91,7 @@ def build(campaigns: list[dict], seed: int, campaign_name: str, group: bool = Tr
                 "stack": c["stack"], "name": s["name"], "config": s["config"],
                 "firmware": c["firmware"][s["config"]], "slaves": s.get("slaves", c.get("slaves", [0, 1])),
                 "est_cycle_ms": c.get("est_cycle_ms", {}), "git": s.get("git", c.get("git")),
+                "setup": s.get("setup", c.get("setup")),
                 "runs": runs,
             })
     rng.shuffle(sessions)
