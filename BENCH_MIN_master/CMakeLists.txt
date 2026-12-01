@@ -6,12 +6,13 @@
 # Core/ and USB_DEVICE/ are copies of PARSECS_RT_master; what differs is listed
 # in bench/min/README.md.
 #
-#   cmake -S BENCH_MIN_master -B bench/min/build/C0/master -DBENCH_MIN_CONFIG=C0
-#   cmake --build build/min/C0/master
-# or bench/min/build.sh, which builds every image of every configuration.
+#   cmake -S BENCH_MIN_master -B build-bench/min/C0/_build/master -DBENCH_MIN_CONFIG=C0
+#   cmake --build build-bench/min/C0/_build/master
+# or tools/bench/build_min.py --config C0, which builds every board of a
+# configuration with the pinned bench toolchain (bench/README.md, "Toolchain").
 set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_VERSION 1)
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 4.1)
 
 set(CMAKE_C_COMPILER arm-none-eabi-gcc)
 set(CMAKE_CXX_COMPILER arm-none-eabi-g++)

@@ -16,7 +16,7 @@ way `min.c` is compiled.
 | `port/min_port.c` | `min_time_ms` (FreeRTOS tick), MIN diagnostic hook (CRC / EOF / length drops) |
 | `min_inst.c`, `min_inst_rename.h` | one `min.c` instance per port (see below) |
 | `config/C0.h C1.h C1K1.h` | configurations (plan 3.4) |
-| `build.sh` | builds master/comm/mobility/pm for every configuration into `bench/min/build/<cfg>/<board>.elf` |
+| `../../tools/bench/build_min.py` | builds master/comm/mobility/pm of one configuration into `build-bench/min/<cfg>/<board>.elf` + `manifest.json` (pinned gcc 13.3.1, as `build_parsecs.py`) |
 | `../../BENCH_MIN_master`, `../../BENCH_MIN_slave` | firmware projects |
 | `../../test/bench_min` | host tests (`make run`, `make syntax`) |
 | `../../tools/bench/campaign/min.yaml` | final-campaign entries; `campaign/verify/min_t0.yaml`, `min_check.yaml`: on-board check of this phase |
@@ -96,8 +96,9 @@ words for `bench_logf`/`vsnprintf`; 35 lines), `FreeRTOSConfig.h`
 (`configUSE_IDLE_HOOK 1`), `usbd_cdc_if.c` (`bench_cmd_rx`, 2 lines);
 slave `Application/slave_identity.h` replaced (own address from
 `BENCH_SLAVE_INDEX`). `PARSECS/log.c` is compiled unchanged for `LOG_SERIAL`.
-Build type must match the PARSECS images of the campaign (`BUILD_TYPE`, Debug
-by default = `-Og -g`); it is printed in the `BOOT` line.
+Build type `Debug` (`-Og -g`) and the pinned toolchain, as the PARSECS images
+(bench/README.md, "Toolchain"); the compiler is printed in the `BOOT` line
+(`cc=`) and in `manifest.json`.
 
 ## What MIN guarantees (from the code, for the related-work table)
 
@@ -134,7 +135,7 @@ slaves) with byte inversion, failed rounds, lost bytes and selective corruption.
 | MIN (`min.c` + `min.h`) | 2 | 880 | 595 |
 | our firmware glue (`bench/min/**/*.c,h`) | 10 | 745 | 541 |
 | our project changes (per project, vs PARSECS) | 4 changed + `slave_identity.h` | 46 changed + 19 | |
-| build files (2 CMakeLists, `build.sh`, test Makefile) | 4 | 360 | 273 |
+| build files (2 CMakeLists, `build_min.py`, test Makefile) | 4 | 434 | 342 |
 | host tests (`test/bench_min`) | 4 | 844 | 730 |
 
 `transport.c` (378 lines) is most of the glue; about half of it is the
@@ -144,7 +145,7 @@ segmentation that MIN lacks (plan 3.2).
 
 ```
 git submodule update --init third_party/min
-bench/min/build.sh C0                      # needs arm-none-eabi-gcc, cmake >= 3.20
+python3 tools/bench/build_min.py --config C0   # xPack arm-none-eabi-gcc 13.3.1, cmake >= 4.1, ninja (bench/README.md, "Toolchain")
 cd tools/bench
 python3 run_order.py campaign/verify/min_t0.yaml    --campaign check -o plan_min_t0.yaml
 python3 runner.py plan_min_t0.yaml    --station station.yaml --out "../../../Capturi Saleale/bench"
