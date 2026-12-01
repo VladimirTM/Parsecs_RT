@@ -91,11 +91,11 @@ the C0 frame timeout, which would mix spurious retransmissions into the ablation
 
 `Drivers/` and `Middlewares/` are used from `PARSECS_RT_master` (same files).
 `Core/` and `USB_DEVICE/` are copies; changed: `main.c` (PARSECS init removed,
-7 lines), `freertos.c` (bench loop, idle hook, myTestTask stack 300 -> 1024
-words for `bench_logf`/`vsnprintf`; 35 lines), `FreeRTOSConfig.h`
-(`configUSE_IDLE_HOOK 1`), `usbd_cdc_if.c` (`bench_cmd_rx`, 2 lines);
-slave `Application/slave_identity.h` replaced (own address from
-`BENCH_SLAVE_INDEX`). `PARSECS/log.c` is compiled unchanged for `LOG_SERIAL`.
+7 lines), `freertos.c` (bench loop, idle hook, no heartbeat task, myTestTask
+stack 300 -> 600 words, all as in the PARSECS bench build of
+`feature/bench-parsecs`; 58 lines), `FreeRTOSConfig.h` (`configUSE_IDLE_HOOK 1`),
+`usbd_cdc_if.c` (`bench_cmd_rx`, 2 lines); slave `Application/slave_identity.h`
+replaced (own address from `BENCH_SLAVE_INDEX`). `PARSECS/log.c` is compiled unchanged for `LOG_SERIAL`.
 Build type `Debug` (`-Og -g`) and the pinned toolchain, as the PARSECS images
 (bench/README.md, "Toolchain"); the compiler is printed in the `BOOT` line
 (`cc=`) and in `manifest.json`.
@@ -134,7 +134,7 @@ slaves) with byte inversion, failed rounds, lost bytes and selective corruption.
 |---|---|---|---|
 | MIN (`min.c` + `min.h`) | 2 | 880 | 595 |
 | our firmware glue (`bench/min/**/*.c,h`) | 10 | 745 | 541 |
-| our project changes (per project, vs PARSECS) | 4 changed + `slave_identity.h` | 46 changed + 19 | |
+| our project changes (per project, vs PARSECS) | 4 changed + `slave_identity.h` | 69 changed + 19 | |
 | build files (2 CMakeLists, `build_min.py`, test Makefile) | 4 | 434 | 342 |
 | host tests (`test/bench_min`) | 4 | 844 | 730 |
 

@@ -74,13 +74,12 @@ const osThreadAttr_t defaultTask_attributes = {
 osThreadId_t myTestTaskHandle;
 const osThreadAttr_t myTestTask_attributes = {
   .name = "myTestTask",
-  .stack_size = 1024 * 4,
+  .stack_size = 600 * 4,   /* as the PARSECS bench build: bench log lines are formatted in this task */
   .priority = (osPriority_t) osPriorityLow,
 };
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
-static void HeartbeatTaskStart(void *argument);
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void *argument);
@@ -170,7 +169,7 @@ void MX_FREERTOS_Init(void) {
 
   /* USER CODE BEGIN RTOS_THREADS */
   logTaskHandle = osThreadNew(LOG_TaskStart, NULL, &logTask_attributes);
-  heartbeatTaskHandle = osThreadNew(HeartbeatTaskStart, NULL, &heartbeatTask_attributes);
+  /* as the PARSECS bench build: no demo heartbeat, bench lines go out only in the cycle pause */
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -216,8 +215,7 @@ void myTestTaskStart(void *argument)
   bench_app_init(BENCH_ROLE_SLAVE, (uint8_t)BENCH_SLAVE_INDEX);
   bench_app_register_task("myTestTask", myTestTaskHandle);
   bench_app_register_task("logTask", logTaskHandle);
-  bench_app_register_task("heartbeat", heartbeatTaskHandle);
-  bench_app_register_task("default", defaultTaskHandle);
+  bench_app_register_task("defaultTask", defaultTaskHandle);
   for(;;)
   {
     BENCH_PROBE_HI(BENCH_PIN_COMM);
@@ -234,26 +232,5 @@ void myTestTaskStart(void *argument)
 
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
-/* After 5 s myTestTask has run several round trips, so the stack report
- * reflects its deepest path (worst case with I2C_PROTOCOL_DEBUG on).
- * Values are free stack in words (4 bytes). */
-static void HeartbeatTaskStart(void *argument)
-{
-  uint32_t count = 0U;
-  (void)argument;
-  for (;;)
-  {
-    osDelay(1000);
-    count++;
-    LOG_SERIAL("heartbeat %lu\n", (unsigned long)count);
-    if (count == 5U)
-    {
-      LOG_SERIAL("stack free words: myTestTask=%lu logTask=%lu heartbeat=%lu\n",
-                 (unsigned long)uxTaskGetStackHighWaterMark((TaskHandle_t)myTestTaskHandle),
-                 (unsigned long)uxTaskGetStackHighWaterMark((TaskHandle_t)logTaskHandle),
-                 (unsigned long)uxTaskGetStackHighWaterMark(NULL));
-    }
-  }
-}
 /* USER CODE END Application */
 
