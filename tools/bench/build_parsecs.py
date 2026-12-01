@@ -14,13 +14,17 @@ build-bench/<config>/<board>.elf, the path the campaign file uses.
 the .elf files in <dir>/master.elf, <dir>/comm.elf (e.g. built from main).
 
 Needs arm-none-eabi-gcc, cmake and ninja (CLion ships cmake and ninja) on
-PATH, or --toolchain-bin / --cmake / --generator.
+PATH, or --toolchain-bin / --cmake / --generator. The bench toolchain is pinned
+(bench/README.md, "Toolchain"): another gcc version stops the build unless
+--any-gcc is given. Every configuration gets a manifest.json (git, gcc,
+cmake arguments, sha256 of each .elf).
 """
 from __future__ import annotations
 
 import argparse
-import filecmp
+import datetime as dt
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -28,6 +32,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+BENCH_GCC = "13.3.1"     # xPack GNU Arm Embedded GCC 13.3.1-1.1, plan 3.1
 SLAVE_INDEX = {"comm": 0, "mobility": 1, "pm": 2}
 CONFIGS = {
     "C0": {"boards": ["master", "comm", "mobility", "pm"], "args": ["-DBENCH=ON", "-DBENCH_CONFIG=C0"]},
@@ -78,6 +83,7 @@ def main(argv=None) -> int:
     ap.add_argument("--generator", default="Ninja")
     ap.add_argument("--cmake", default="cmake")
     ap.add_argument("--toolchain-bin", help="directory of arm-none-eabi-gcc, prepended to PATH")
+    ap.add_argument("--any-gcc", action="store_true", help="build with another arm-none-eabi-gcc than the bench one")
     ap.add_argument("--compare", help="directory with master.elf / comm.elf built from main (plain only)")
     a = ap.parse_args(argv)
     if a.toolchain_bin:
@@ -86,12 +92,29 @@ def main(argv=None) -> int:
     out = Path(a.out).resolve() / a.config
     out.mkdir(parents=True, exist_ok=True)
     boards = a.boards.split(",") if a.boards else CONFIGS[a.config]["boards"]
+    gcc = shutil.which("arm-none-eabi-gcc")
+    if gcc is None:
+        raise SystemExit("arm-none-eabi-gcc not found (use --toolchain-bin)")
+    gcc_version = subprocess.run([gcc, "-dumpversion"], capture_output=True, text=True).stdout.strip()
+    gcc_banner = subprocess.run([gcc, "--version"], capture_output=True, text=True).stdout.splitlines()[0]
+    if gcc_version != BENCH_GCC and not a.any_gcc:
+        raise SystemExit(f"arm-none-eabi-gcc {gcc_version}, the bench toolchain is {BENCH_GCC} (bench/README.md); "
+                         "--any-gcc to build anyway")
+    git = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=src, capture_output=True, text=True).stdout.strip()
     size = shutil.which("arm-none-eabi-size")
+    manifest = {"config": a.config, "git": git, "gcc": gcc_banner, "build_type": a.build_type,
+                "cmake_args": CONFIGS[a.config]["args"], "built": dt.datetime.now().isoformat(timespec="seconds"),
+                "images": {}}
     for b in boards:
         elf = build(src, a.config, b, out, a)
-        h = hashlib.sha256(elf.read_bytes()).hexdigest()[:12]
+        h = hashlib.sha256(elf.read_bytes()).hexdigest()
         sz = subprocess.run([size, str(elf)], capture_output=True, text=True).stdout.splitlines()[-1] if size else ""
-        print(f"{a.config:8s} {b:9s} {elf}  sha256 {h}  {sz.split()[:3] if sz else ''}")
+        text, data, bss = (sz.split()[:3] + ["", "", ""])[:3]
+        manifest["images"][b] = {"elf": elf.name, "sha256": h, "text": text, "data": data, "bss": bss,
+                                 "slave_index": SLAVE_INDEX.get(b)}
+        print(f"{a.config:8s} {b:9s} {elf}  sha256 {h[:12]}  text {text} data {data} bss {bss}")
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    print(f"{a.config}: git {git}, {gcc_banner} -> {out / 'manifest.json'}")
     if a.compare:
         if a.config != "plain":
             raise SystemExit("--compare is for --config plain")
