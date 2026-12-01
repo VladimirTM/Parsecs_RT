@@ -81,10 +81,15 @@ the C0 frame timeout, which would mix spurious retransmissions into the ablation
    already sent); CRC / EOF / length drops through `min_debug_print`, which
    MIN calls when built with `MIN_DEBUG_PRINTING` (the authors' option, same
    behaviour; the hook compares the first character of a constant string).
-8. **Task, priorities, probes** (plan 3.1): everything runs in `myTestTask`
-   (`osPriorityLow`, 1 ms loop), like PARSECS: `bmin_protocol_tick` (min_poll
-   per port) + `bmin_link_tick` (one byte-channel round) under **PE8**, then
-   `bench_app_tick` under **PE10**; PE9 is the I2C callback (byte-channel glue).
+8. **Task, priorities, probes** (plan 3.1, `bench/README.md` "Pins"): everything
+   runs in `myTestTask` (`osPriorityLow`, 1 ms loop), like PARSECS.
+   **PE8** = `bmin_protocol_tick` (min_poll per port: MIN framing, CRC, ARQ) +
+   `bmin_link_tick` (one byte-channel round), the counterpart of
+   `PARSECS_LowLevelTask` (L1-L3); **PE9** = I2C1 EV/ER and DMA1 Stream0/6 IRQ
+   handlers (`stm32f4xx_it.c`, as PARSECS); **PE15** = `bench_app_tick`
+   (raised by bench_app itself, master). **PE10 stays low**: MIN has no layer
+   above its framing/ARQ like PARSECS L4-L7; our segmentation runs inside
+   `min_poll` (reassembly) and inside the application's `send`/`poll` calls.
    MIN creates no task.
 
 ## Differences from PARSECS_RT_master/slave
@@ -94,7 +99,8 @@ the C0 frame timeout, which would mix spurious retransmissions into the ablation
 7 lines), `freertos.c` (bench loop, idle hook, no heartbeat task, myTestTask
 stack 300 -> 600 words, all as in the PARSECS bench build of
 `feature/bench-parsecs`; 58 lines), `FreeRTOSConfig.h` (`configUSE_IDLE_HOOK 1`),
-`usbd_cdc_if.c` (`bench_cmd_rx`, 2 lines); slave `Application/slave_identity.h`
+`usbd_cdc_if.c` (`bench_cmd_rx`, 2 lines), `stm32f4xx_it.c` (PE9 in the
+I2C1/DMA IRQ handlers, the same change as the PARSECS bench build); slave `Application/slave_identity.h`
 replaced (own address from `BENCH_SLAVE_INDEX`). `PARSECS/log.c` is compiled unchanged for `LOG_SERIAL`.
 Build type `Debug` (`-Og -g`) and the pinned toolchain, as the PARSECS images
 (bench/README.md, "Toolchain"); the compiler is printed in the `BOOT` line
@@ -150,7 +156,7 @@ items in CMake, otherwise CMake drops the second `-include` as a duplicate.
 |---|---|---|---|
 | MIN (`min.c` + `min.h`) | 2 | 880 | 595 |
 | our firmware glue (`bench/min/**/*.c,h`) | 10 | 745 | 541 |
-| our project changes (per project, vs PARSECS) | 4 changed + `slave_identity.h` | 69 changed + 19 | |
+| our project changes (per project, vs PARSECS) | 5 changed + `slave_identity.h` | 104 changed + 19 | |
 | build files (2 CMakeLists, `build_min.py`, test Makefile) | 4 | 434 | 342 |
 | host tests (`test/bench_min`) | 4 | 844 | 730 |
 

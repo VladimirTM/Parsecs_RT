@@ -210,7 +210,9 @@ void myTestTaskStart(void *argument)
   /* USER CODE BEGIN myTestTaskStart */
   /* Same task, priority and 1 ms loop as PARSECS (plan 3.1): the stack first
    * (PARSECS_LowLevelTask -> MIN + byte channel, PE8), then the application
-   * (Protocol_Interface_Task + MyDemoTask -> bench_app, PE10). */
+   * (bench_app_tick, in place of MyDemoTask; it raises PE15 itself on the
+   * master). PE10 (upper stack layers) stays low: MIN has no layer above its
+   * framing/ARQ; our segmentation runs inside min_poll and the app's calls. */
   bmin_init(BENCH_ROLE_SLAVE, (uint8_t)BENCH_SLAVE_INDEX, bmin_bus_ops());
   bench_app_init(BENCH_ROLE_SLAVE, (uint8_t)BENCH_SLAVE_INDEX);
   bench_app_register_task("myTestTask", myTestTaskHandle);
@@ -222,9 +224,7 @@ void myTestTaskStart(void *argument)
     bmin_protocol_tick();   /* min_poll per port: bytes of the last rounds, MIN timers, TX */
     bmin_link_tick();       /* one i2c_bytepipe round */
     BENCH_PROBE_LO(BENCH_PIN_COMM);
-    BENCH_PROBE_HI(BENCH_PIN_APP);
     bench_app_tick();
-    BENCH_PROBE_LO(BENCH_PIN_APP);
     osDelay(1);
   }
   /* USER CODE END myTestTaskStart */

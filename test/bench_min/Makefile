@@ -78,7 +78,7 @@ syntax:
 	    for f in $(BMIN)/*.c $(BMIN)/i2c/*.c $(BMIN)/port/*.c; do \
 	      $(CC) $(TFLAGS) $$D $$INC $$f; \
 	    done; \
-	    for f in $$P/Core/Src/freertos.c $$P/Core/Src/main.c $$P/Core/Src/i2c.c $$P/USB_DEVICE/App/usbd_cdc_if.c; do \
+	    for f in $$P/Core/Src/freertos.c $$P/Core/Src/main.c $$P/Core/Src/i2c.c $$P/Core/Src/stm32f4xx_it.c $$P/USB_DEVICE/App/usbd_cdc_if.c; do \
 	      $(CC) $(PFLAGS) $$D $$INC $$f; \
 	    done; \
 	    $(CC) -std=c11 -fsyntax-only -DUSE_HAL_DRIVER -DSTM32F407xx -DMIN_DEBUG_PRINTING -DMIN_INST=p0_ \

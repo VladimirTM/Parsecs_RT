@@ -24,6 +24,9 @@
 #include "task.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#ifdef BENCH
+#include "bench_probe.h"   /* PE9: I2C1 and its DMA streams (empty macros without -DBENCH) */
+#endif
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -205,11 +208,15 @@ void OTG_FS_IRQHandler(void)
 void DMA1_Stream0_IRQHandler(void)
 {
   /* USER CODE BEGIN DMA1_Stream0_IRQn 0 */
-
+#ifdef BENCH
+  BENCH_PROBE_HI(BENCH_PIN_ISR);
+#endif
   /* USER CODE END DMA1_Stream0_IRQn 0 */
   HAL_DMA_IRQHandler(&hdma_i2c1_rx);
   /* USER CODE BEGIN DMA1_Stream0_IRQn 1 */
-
+#ifdef BENCH
+  BENCH_PROBE_LO(BENCH_PIN_ISR);
+#endif
   /* USER CODE END DMA1_Stream0_IRQn 1 */
 }
 
@@ -219,11 +226,15 @@ void DMA1_Stream0_IRQHandler(void)
 void DMA1_Stream6_IRQHandler(void)
 {
   /* USER CODE BEGIN DMA1_Stream6_IRQn 0 */
-
+#ifdef BENCH
+  BENCH_PROBE_HI(BENCH_PIN_ISR);
+#endif
   /* USER CODE END DMA1_Stream6_IRQn 0 */
   HAL_DMA_IRQHandler(&hdma_i2c1_tx);
   /* USER CODE BEGIN DMA1_Stream6_IRQn 1 */
-
+#ifdef BENCH
+  BENCH_PROBE_LO(BENCH_PIN_ISR);
+#endif
   /* USER CODE END DMA1_Stream6_IRQn 1 */
 }
 
@@ -233,11 +244,15 @@ void DMA1_Stream6_IRQHandler(void)
 void I2C1_EV_IRQHandler(void)
 {
   /* USER CODE BEGIN I2C1_EV_IRQn 0 */
-
+#ifdef BENCH
+  BENCH_PROBE_HI(BENCH_PIN_ISR);
+#endif
   /* USER CODE END I2C1_EV_IRQn 0 */
   HAL_I2C_EV_IRQHandler(&hi2c1);
   /* USER CODE BEGIN I2C1_EV_IRQn 1 */
-
+#ifdef BENCH
+  BENCH_PROBE_LO(BENCH_PIN_ISR);
+#endif
   /* USER CODE END I2C1_EV_IRQn 1 */
 }
 
@@ -247,11 +262,15 @@ void I2C1_EV_IRQHandler(void)
 void I2C1_ER_IRQHandler(void)
 {
   /* USER CODE BEGIN I2C1_ER_IRQn 0 */
-
+#ifdef BENCH
+  BENCH_PROBE_HI(BENCH_PIN_ISR);
+#endif
   /* USER CODE END I2C1_ER_IRQn 0 */
   HAL_I2C_ER_IRQHandler(&hi2c1);
   /* USER CODE BEGIN I2C1_ER_IRQn 1 */
-
+#ifdef BENCH
+  BENCH_PROBE_LO(BENCH_PIN_ISR);
+#endif
   /* USER CODE END I2C1_ER_IRQn 1 */
 }
 
