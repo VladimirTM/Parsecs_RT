@@ -67,6 +67,8 @@ list(APPEND SOURCES ${CMAKE_SOURCE_DIR}/../berlib/src/berc/ber.c)
 # CONFIGURE_DEPENDS: a new file in PARSECS/ is picked up on the next build without a manual CMake reload
 file(GLOB PARSECS_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/../PARSECS/*.c)
 list(APPEND SOURCES ${PARSECS_SOURCES})
+# Bench build for the I2C stack comparison: off unless configured with -DBENCH=ON
+include($${CMAKE_SOURCE_DIR}/../bench/parsecs/bench.cmake)
 
 set(LINKER_SCRIPT $${CMAKE_SOURCE_DIR}/${linkerScript})
 

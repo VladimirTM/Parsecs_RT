@@ -55,6 +55,9 @@ void MX_I2C1_Init(void)
   /* USER CODE BEGIN I2C1_Init 2 */
   /* .ioc keeps OwnAddress1 at 0x08. PARSECS_SLAVE_INDEX 1 selects 0x09. */
   hi2c1.Init.OwnAddress1 = (uint32_t)(PARSECS_SLAVE_I2C_ADDR_7BIT << 1);
+#if defined(BENCH) && defined(BENCH_I2C_HZ)
+  hi2c1.Init.ClockSpeed = BENCH_I2C_HZ;   /* bench build for E10 */
+#endif
   if (HAL_I2C_Init(&hi2c1) != HAL_OK)
   {
     Error_Handler();

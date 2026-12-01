@@ -53,7 +53,14 @@ void MX_I2C1_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN I2C1_Init 2 */
-
+#if defined(BENCH) && defined(BENCH_I2C_HZ)
+  /* Bench build for E10 (cmake -DBENCH_I2C_HZ=80000): other bus clock. */
+  hi2c1.Init.ClockSpeed = BENCH_I2C_HZ;
+  if (HAL_I2C_Init(&hi2c1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+#endif
   /* USER CODE END I2C1_Init 2 */
 
 }
