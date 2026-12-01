@@ -73,34 +73,26 @@ static int err_kind(I2C_HandleTypeDef *h)
 void HAL_I2C_MasterTxCpltCallback(I2C_HandleTypeDef *h)
 {
 	if (h->Instance != I2C1) return;
-	BENCH_PROBE_HI(BENCH_PIN_ISR);
 	bp_on_master_write_done();
-	BENCH_PROBE_LO(BENCH_PIN_ISR);
 }
 
 void HAL_I2C_MasterRxCpltCallback(I2C_HandleTypeDef *h)
 {
 	if (h->Instance != I2C1) return;
-	BENCH_PROBE_HI(BENCH_PIN_ISR);
 	bp_on_master_read_done();
-	BENCH_PROBE_LO(BENCH_PIN_ISR);
 }
 
 void HAL_I2C_AddrCallback(I2C_HandleTypeDef *h, uint8_t dir, uint16_t code)
 {
 	(void)code;
 	if (h->Instance != I2C1) return;
-	BENCH_PROBE_HI(BENCH_PIN_ISR);
 	bp_on_slave_addr(dir == I2C_DIRECTION_TRANSMIT);
-	BENCH_PROBE_LO(BENCH_PIN_ISR);
 }
 
 void HAL_I2C_SlaveRxCpltCallback(I2C_HandleTypeDef *h)
 {
 	if (h->Instance != I2C1) return;
-	BENCH_PROBE_HI(BENCH_PIN_ISR);
 	bp_on_slave_rx_done();
-	BENCH_PROBE_LO(BENCH_PIN_ISR);
 }
 
 void HAL_I2C_SlaveTxCpltCallback(I2C_HandleTypeDef *h)
@@ -111,15 +103,12 @@ void HAL_I2C_SlaveTxCpltCallback(I2C_HandleTypeDef *h)
 void HAL_I2C_ListenCpltCallback(I2C_HandleTypeDef *h)
 {
 	if (h->Instance != I2C1) return;
-	BENCH_PROBE_HI(BENCH_PIN_ISR);
 	bp_on_slave_listen_done();
-	BENCH_PROBE_LO(BENCH_PIN_ISR);
 }
 
 void HAL_I2C_ErrorCallback(I2C_HandleTypeDef *h)
 {
 	if (h->Instance != I2C1) return;
-	BENCH_PROBE_HI(BENCH_PIN_ISR);
 	if (bp_is_master())
 	{
 		bp_on_master_error(err_kind(h));
@@ -133,7 +122,6 @@ void HAL_I2C_ErrorCallback(I2C_HandleTypeDef *h)
 	{
 		bp_on_slave_error(err_kind(h));
 	}
-	BENCH_PROBE_LO(BENCH_PIN_ISR);
 }
 
 #endif
