@@ -692,7 +692,25 @@ static void slave_tick(void)
 
 /* ------------------------------------------------------------- tick ---- */
 
+static void app_tick(void);
+
+/* PE15 (master): the whole test application, the same code for every stack,
+ * so its CPU time can be told apart from the stack's (PE8/PE9/PE10). */
 void bench_app_tick(void)
+{
+	if (role == BENCH_ROLE_MASTER)
+	{
+		BENCH_PROBE_HI(BENCH_PIN_TEST);
+		app_tick();
+		BENCH_PROBE_LO(BENCH_PIN_TEST);
+	}
+	else
+	{
+		app_tick();
+	}
+}
+
+static void app_tick(void)
 {
 	static char line[160];
 	(void)bench_time_now64();

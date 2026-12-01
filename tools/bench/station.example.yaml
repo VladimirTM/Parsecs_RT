@@ -49,6 +49,7 @@ saleae:
     12: MOB_PE8
     13: MOB_PE9
     14: MOB_PE10
+    15: PE15                 # master: test application (bench_app_tick)
 
 timing:
   after_reset_s: 2.0

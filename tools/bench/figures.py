@@ -67,7 +67,7 @@ def per_transaction_figure(series: dict, out: Path):
     plt.close(fig)
 
 
-def task_figure(run_dir: Path, out: Path, channels=("PE8", "PE9", "PE10")):
+def task_figure(run_dir: Path, out: Path, channels=("PE8", "PE9", "PE10", "PE15")):
     csv = find_digital_csv(Path(run_dir) / "capture")
     if csv is None:
         return False

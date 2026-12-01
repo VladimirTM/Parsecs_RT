@@ -40,7 +40,13 @@ adapters (`bench/<stack>/`) and the firmware projects come in phases 2-7.
 6. `vApplicationIdleHook` (with `configUSE_IDLE_HOOK 1`): `bench_app_idle_hook();`
 7. The I2C driver of the stack calls `bench_fault_tx_byte(b)` for every
    protocol byte right before it goes on the wire (not for fill bytes such
-   as the PARSECS dummy `0x00`), and places `BENCH_PROBE_HI/LO` for PE8-PE10.
+   as the PARSECS dummy `0x00`). Probes, the same definition for every stack:
+   PE8 around the communication job (L1 / driver / router / byte-channel round),
+   PE9 at the top and bottom of the `I2C1_EV/ER` and `DMA1_Stream0/6` IRQ handlers
+   in `stm32f4xx_it.c` (USER CODE sections; not in the HAL callbacks, so the ISR
+   time includes HAL), PE10 around the stack's upper layers (protocol job,
+   segmentation, encoding) when the stack has a separate job for them, and never
+   around `bench_app_tick()`, which raises PE15 itself (master).
 8. Task priorities follow plan section 3.1 (I2C task = `PARSECS_LowLevelTask`,
    protocol task = `PARSECS_Protocol_Interface_Task`, test app = `DemoTask`).
 
@@ -50,14 +56,15 @@ adapters (`bench/<stack>/`) and the firmware projects come in phases 2-7.
 |---|---|---|
 | PE7 | high from t_send to t_recv (RTT) | - |
 | PE8 | communication task (L1 / driver / router) | same role |
-| PE9 | I2C ISR / HAL callback | same role |
-| PE10 | protocol / application task | same role |
+| PE9 | I2C1 EV/ER + DMA1 Stream0/6 IRQ handlers | same role |
+| PE10 | upper layers of the stack (protocol job) | same role |
 | PE11, PE12 | load tasks 1 and 2 (E6) | - |
 | PE13 | **open drain, wired to NRST of mobility** (E5) | - |
 | PE14 | **run marker**: high from RUN_START to RUN_END | - |
+| PE15 | test application, `bench_app_tick()` (set by bench_app itself) | - |
 | PB6 / PB7 | SCL / SDA (I2C1, 400 kHz, external 5 V pull-ups) | same |
 
-PE8-PE14 are free in both `.ioc` files; `bench_probe_init()` configures them, so
+PE8-PE15 are free in both `.ioc` files; `bench_probe_init()` configures them, so
 the `.ioc` does not need to change. PE13 is open drain and idles released:
 NRST of mobility keeps its own pull-up and the reset button keeps working.
 
@@ -65,9 +72,9 @@ NRST of mobility keeps its own pull-up and the reset button keeps working.
 
 - PE13 of the master -> NRST of the mobility board (pin header next to the
   reset button, `NRST` on P1), plus the common GND already there.
-- Saleae Logic Pro 16 (14 inputs, plan 3.3.2; numbering in
+- Saleae Logic Pro 16 (15 of 16 inputs, plan 3.3.2; numbering in
   `tools/bench/station.example.yaml`): SCL, SDA, master PE7, PE8, PE9, PE10,
-  PE11, PE12, PE14; comm PE8, PE9, PE10; mobility PE8, PE9, PE10. Digital
+  PE11, PE12, PE14, PE15; comm PE8, PE9, PE10; mobility PE8, PE9, PE10. Digital
   >= 25 MS/s, threshold 3.3 V, the same for every run.
 - **USB, no hub:** during the runs each board has only its application CDC
   port (CN5, micro-USB) on the PC, plus the Saleae (directly on a USB 3

@@ -4,12 +4,13 @@
 /* Pins on GPIOE (free in the .ioc of both projects, see bench/README.md). */
 #define BENCH_PIN_RTT    7U   /* master: high from t_send to t_recv */
 #define BENCH_PIN_COMM   8U   /* communication task (L1 / driver / router) */
-#define BENCH_PIN_ISR    9U   /* I2C ISR / HAL callback */
-#define BENCH_PIN_APP   10U   /* protocol / application task (slave: request processing) */
+#define BENCH_PIN_ISR    9U   /* I2C1 EV/ER and DMA1 Stream0/6 IRQ handlers (stm32f4xx_it.c), every stack */
+#define BENCH_PIN_APP   10U   /* upper layers of the stack (protocol job), never the bench application */
 #define BENCH_PIN_LOAD1 11U   /* load task 1 (master) */
 #define BENCH_PIN_LOAD2 12U   /* load task 2 (master) */
 #define BENCH_PIN_NRST  13U   /* master only: open drain, wired to NRST of mobility */
 #define BENCH_PIN_RUN   14U   /* master only: high for the whole run (RUN_START..RUN_END) */
+#define BENCH_PIN_TEST  15U   /* master only: test application, bench_app_tick() (same for every stack) */
 
 /* Boards: index 0 = comm, 1 = mobility, 2 = pm. */
 #define BENCH_MAX_SLAVES      3U
