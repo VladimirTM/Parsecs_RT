@@ -1,0 +1,17 @@
+# MIN, on-board check of phase 4, step 2 (after T0 passed): the short
+# verification run of plan 8 (E1 2 min, E3 with p = 1e-2 2 min).
+#   python3 run_order.py campaign/verify/min_check.yaml --campaign check -o plan_min_check.yaml
+stack: min
+git: null
+firmware:
+  C0: {master: ../../../../bench/min/build/C0/master.elf, comm: ../../../../bench/min/build/C0/comm.elf,
+       mobility: ../../../../bench/min/build/C0/mobility.elf}
+est_cycle_ms: {W1: 25, W2: 300}
+slaves: [0, 1]
+sessions:
+  - name: VERIFY
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: V_E1, params: {w: 1, slaves: 3, warm: 10}, target: {n: 100}, min_s: 120, max_s: 180}
+      - {exp: V_E3b, params: {w: 1, slaves: 3, fm: bern, p: 1e-2, fdir: both, fseed: 12, warm: 10}, target: {n: 100}, min_s: 120, max_s: 180}

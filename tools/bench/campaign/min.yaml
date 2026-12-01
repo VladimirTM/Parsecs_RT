@@ -1,0 +1,72 @@
+# MIN (plan phase 4): entries of the final campaign (plan 5.1, phase 8).
+# Firmware from bench/min/build.sh (bench/min/build/<config>/<board>.elf).
+# Seeds of the fault experiments are the ones of every stack (same fseed per
+# experiment, so the injected byte positions follow the same LFSR stream).
+# Not here: E8b-d (libcsp/tinyproto only), E10 (decided after E1), E1-HP (PARSECS only).
+stack: min
+git: null
+firmware:
+  C0:   {master: ../../../bench/min/build/C0/master.elf,   comm: ../../../bench/min/build/C0/comm.elf,
+         mobility: ../../../bench/min/build/C0/mobility.elf, pm: ../../../bench/min/build/C0/pm.elf}
+  C1:   {master: ../../../bench/min/build/C1/master.elf,   comm: ../../../bench/min/build/C1/comm.elf,
+         mobility: ../../../bench/min/build/C1/mobility.elf, pm: ../../../bench/min/build/C1/pm.elf}
+  C1K1: {master: ../../../bench/min/build/C1K1/master.elf, comm: ../../../bench/min/build/C1K1/comm.elf,
+         mobility: ../../../bench/min/build/C1K1/mobility.elf, pm: ../../../bench/min/build/C1K1/pm.elf}
+# Host simulation (test/bench_min, K = 32): W1 ~5 ms per request, W2 ~137 ms;
+# to be replaced by the T0 numbers.
+est_cycle_ms: {W1: 25, W2: 300}
+slaves: [0, 1]
+sessions:
+  - name: T0
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: T0, params: {w: 1, slaves: 3, warm: 0}, target: {n: 100}, min_s: 0, max_s: 300}
+      - {exp: T0W2, params: {w: 2, slaves: 3, warm: 0}, target: {n: 10}, min_s: 0, max_s: 600}
+  # E1: 3 sessions in C0 (reset between them), one in C1
+  - name: E1_C0_s1
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: E1, params: {w: 1, slaves: 3}, target: {n: 5000}, min_s: 120, max_s: 1200}
+  - name: E1_C0_s2
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: E1, params: {w: 1, slaves: 3}, target: {n: 5000}, min_s: 120, max_s: 1200}
+  - name: E1_C0_s3
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: E1, params: {w: 1, slaves: 3}, target: {n: 5000}, min_s: 120, max_s: 1200}
+  - name: E1_C1
+    config: C1
+    shuffle: false
+    runs:
+      - {exp: E1, params: {w: 1, slaves: 3}, target: {n: 5000}, min_s: 120, max_s: 1200}
+  # The other C0 experiments in one session, shuffled by run_order.py
+  - name: C0_rest
+    config: C0
+    runs:
+      - {exp: E2,  params: {w: 2, slaves: 3}, target: {n: 100}, min_s: 120, max_s: 1200}
+      - {exp: E3a, params: {w: 1, slaves: 3, fm: bern, p: 1e-3, fdir: both, fseed: 11}, target: {n: 1000, ev: 300}, min_s: 120, max_s: 1200}
+      - {exp: E3b, params: {w: 1, slaves: 3, fm: bern, p: 1e-2, fdir: both, fseed: 12}, target: {n: 1000, ev: 300}, min_s: 120, max_s: 1200}
+      - {exp: E3c, params: {w: 1, slaves: 3, fm: per, n: 97, fdir: both}, target: {n: 1000, ev: 300}, min_s: 120, max_s: 1200}
+      - {exp: E3d, params: {w: 2, slaves: 3, fm: bern, p: 1e-3, fdir: both, fseed: 13}, target: {n: 100, ev: 300}, min_s: 120, max_s: 1200}
+      - {exp: E4a, params: {w: 1, slaves: 3, hold: 100, hold_every: 20}, target: {ev: 100}, min_s: 120, max_s: 1200}
+      - {exp: E4b, params: {w: 1, slaves: 3, hold: 2000, hold_every: 20}, target: {ev: 100}, min_s: 120, max_s: 1200}
+      - {exp: E5,  params: {w: 1, slaves: 3, nrst: 2000, nrst_mean: 5000, nrst_seed: 5}, target: {ev: 100}, min_s: 120, max_s: 1200}
+      - {exp: E6,  params: {w: 1, slaves: 3, load: 50}, target: {n: 1000}, min_s: 120, max_s: 1200}
+  # E7: pm (0x0A) on the bus only for this session
+  - name: E7_C0
+    config: C0
+    slaves: [0, 1, 2]
+    runs:
+      - {exp: E7a, params: {w: 1, slaves: 1}, target: {n: 1000}, min_s: 120, max_s: 1200}
+      - {exp: E7b, params: {w: 1, slaves: 7}, target: {n: 1000}, min_s: 120, max_s: 1200}
+  # E8a: the bus schedule of PARSECS (1 B per round per direction), C1 timeouts
+  - name: E8a_C1K1
+    config: C1K1
+    shuffle: false
+    runs:
+      - {exp: E8a, params: {w: 1, slaves: 3}, target: {n: 1000}, min_s: 120, max_s: 1200}

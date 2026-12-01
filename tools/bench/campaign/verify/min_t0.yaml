@@ -1,0 +1,17 @@
+# MIN, on-board check of phase 4, step 1: T0 (plan 5.5: 100 W1 cycles + 10 W2
+# cycles, 100 % PASS, DWT vs PE7 < 1 us). Outside campaign/*.yaml on purpose.
+#   python3 run_order.py campaign/verify/min_t0.yaml --campaign check -o plan_min_t0.yaml
+stack: min
+git: null
+firmware:
+  C0: {master: ../../../../bench/min/build/C0/master.elf, comm: ../../../../bench/min/build/C0/comm.elf,
+       mobility: ../../../../bench/min/build/C0/mobility.elf}
+est_cycle_ms: {W1: 25, W2: 300}
+slaves: [0, 1]
+sessions:
+  - name: T0
+    config: C0
+    shuffle: false
+    runs:
+      - {exp: T0, params: {w: 1, slaves: 3, warm: 0}, target: {n: 100}, min_s: 0, max_s: 300}
+      - {exp: T0W2, params: {w: 2, slaves: 3, warm: 0}, target: {n: 10}, min_s: 0, max_s: 600}
