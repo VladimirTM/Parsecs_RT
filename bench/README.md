@@ -171,6 +171,10 @@ boards with `RESET` and checks every `BOOT` line (stack, configuration, git,
 board index); a board with the wrong firmware is named and the runner asks
 again. `run_order.py` keeps the sessions with the same firmware together, so
 each firmware is flashed once (`--no-group` for the fully random order).
+A session can name its physical setup (`setup:` in the campaign file, e.g. which
+slaves are on the bus); the runner asks for it whenever it changes, and
+`run_order.py` keeps the sessions with the same setup together inside a
+firmware group.
 Then:
 
 ```

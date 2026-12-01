@@ -333,14 +333,17 @@ bool bench_parse_ppb(const char *s, uint32_t *out)
 }
 
 #ifdef BENCH_HOST
-void bench_fault_port_bus_low(void) {}
-void bench_fault_port_bus_release(void) {}
+__attribute__((weak)) void bench_fault_port_bus_low(void) {}
+__attribute__((weak)) void bench_fault_port_bus_release(void) {}
 void bench_fault_port_nrst(bool assert_low) { bench_host_nrst = assert_low; }
 #else
 #include "stm32f4xx_hal.h"
 
-/* SCL+SDA as open-drain outputs driven low (the demo's DEMO_BUS_HOLD_MS). */
-void bench_fault_port_bus_low(void)
+/* SCL+SDA as open-drain outputs driven low (the demo's DEMO_BUS_HOLD_MS).
+ * The two bus hooks are weak: a stack whose driver recovers the bus on its
+ * own (and would fight a raw GPIO hold) overrides them in bench/<stack>/ and
+ * holds the lines through its driver instead. */
+__attribute__((weak)) void bench_fault_port_bus_low(void)
 {
 	GPIO_InitTypeDef g = {0};
 	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_6 | GPIO_PIN_7, GPIO_PIN_RESET);
@@ -353,7 +356,7 @@ void bench_fault_port_bus_low(void)
 
 /* SDA first, then SCL (a STOP-like edge), then back to the I2C alternate
  * function; the stack re-initialises I2C1 in bench_transport_bus_reinit(). */
-void bench_fault_port_bus_release(void)
+__attribute__((weak)) void bench_fault_port_bus_release(void)
 {
 	GPIO_InitTypeDef g = {0};
 	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_SET);
