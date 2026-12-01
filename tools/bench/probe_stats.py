@@ -3,7 +3,7 @@
 CMC 2025 article): per channel, execution time ET (high time) WCET/AET/MET
 and sigma, period T (rising to rising) with its jitter, and U = ET/T.
 
-    probe_stats.py capture/digital.csv [--channels PE8,PE9,PE10] [--window PE14]
+    probe_stats.py capture/digital.csv [--channels PE8,PE9,PE10,PE15] [--window PE14]
 """
 from __future__ import annotations
 
