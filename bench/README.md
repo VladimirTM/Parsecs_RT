@@ -131,6 +131,22 @@ tick; the pause lasts until the buffers are empty), never during a request.
 | `RUN_END` | `n ev reason=<target\|cap\|stop>` + `n0 n1 n2 pass fail corrupt late drop_s drop_e cycles t` |
 | `STATUS`, `OK`, `ERR` | answers to commands |
 
+## Toolchain (the same for every stack, plan 3.1)
+
+Every bench image of every stack is built with **xPack GNU Arm Embedded GCC
+13.3.1-1.1** (`arm-none-eabi-gcc 13.3.1 20240614`), CMake >= 4.1 and Ninja,
+build type `Debug` (`-Og -g`, the CLion profile of the PARSECS projects) and the
+flags of the PARSECS CMake projects (`-mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16
+-mfloat-abi=hard -ffunction-sections -fdata-sections`). The version is in the
+`cc=` field of every `BOOT` line.
+
+- Download: `https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/tag/v13.3.1-1.1`
+  (`...-linux-x64.tar.gz`, `...-darwin-arm64.tar.gz`, `...-win32-x64.zip`), unpack,
+  pass its `bin/` with `--toolchain-bin` (or put it first in `PATH`).
+- CMake and Ninja: `pip install cmake ninja`, or the ones shipped with CLion.
+- The `.elf` files are built once and flashed as they are; the board PC needs
+  no toolchain, only ST-LINK for the manual flash.
+
 ## Host tests
 
 ```
