@@ -96,7 +96,7 @@ math(EXPR LAST "3 - 1")
 foreach(i RANGE ${LAST})
     add_library(min_p${i} OBJECT ${MINSRC}/min.c)
     target_compile_definitions(min_p${i} PRIVATE MIN_INST=p${i}_)
-    target_compile_options(min_p${i} PRIVATE -include ${BMIN_CFG_H} -include ${BMIN}/min_inst_rename.h)
+    target_compile_options(min_p${i} PRIVATE "SHELL:-include ${BMIN_CFG_H}" "SHELL:-include ${BMIN}/min_inst_rename.h")
     list(APPEND MIN_OBJS $<TARGET_OBJECTS:min_p${i}>)
 endforeach()
 

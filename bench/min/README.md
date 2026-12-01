@@ -128,6 +128,22 @@ One master and two slave nodes, each with the real `transport.c`,
 simulated byte channel (K bytes per round, round-robin over the polled
 slaves) with byte inversion, failed rounds, lost bytes and selective corruption.
 
+## Images (static size, E9)
+
+Built with `tools/bench/build_min.py` (xPack arm-none-eabi-gcc 13.3.1, Debug,
+0 warnings), bytes:
+
+| | text | data | bss | RAM (data + bss) |
+|---|---|---|---|---|
+| master C0 | 88088 | 2004 | 67352 | 69356 |
+| slave C0 (comm/mobility/pm) | 83840 | 2004 | 57984 | 59988 |
+| master C1 / C1K1 | 88208 | 2004 | 67344 | 69348 |
+| slave C1 / C1K1 | 83896-83904 | 2004 | 57976 | 59980 |
+
+The master links three `min.c` instances (`p0_`/`p1_`/`p2_payloads_ring_buffer`,
+1024 B each), a slave one. `min.c` needs both `-include` options as `SHELL:`
+items in CMake, otherwise CMake drops the second `-include` as a duplicate.
+
 ## Lines of code
 
 | | files | lines | code (no blank/comment) |
